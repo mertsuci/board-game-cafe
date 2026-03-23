@@ -1,0 +1,27 @@
+# Secrets (keep it out for now?)
+# .env 
+
+# Databases
+mysql/
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.venv/
+
+# Node / React
+node_modules/
+dist/
+build/
+.eslintcache
+
+# Docker
+.docker/
+
+# OS files
+.DS_Store
+Thumbs.db
