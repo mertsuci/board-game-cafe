@@ -1,16 +1,44 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, ArrowRight } from 'lucide-react'; // npm install lucide-react
+import { useNavigate } from "react-router-dom";
 
 const Login = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({ email: '', password: '' });
+  const [message, setMessage] = useState("");
+  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
-    // Simulate API call to Django
-    setTimeout(() => setIsLoading(false), 1500);
+
+    try {
+      const response = await fetch("http://localhost:8000/api/login/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setMessage("Login successful");
+      } else {
+        setMessage(data.error || "Login failed");
+      }
+    } catch (err) {
+      setMessage("Server error");
+    } finally {
+      setIsLoading(false);
+    }
+
+    setIsLoading(false);
   };
 
   return (
@@ -80,11 +108,16 @@ const Login = () => {
             )}
           </button>
         </form>
-
+        {message && <p>{message}</p>}    
         {/* Footer */}
         <p className="mt-8 text-center text-slate-400 text-sm">
           Don't have an account?{' '}
-          <button className="text-blue-400 font-medium hover:underline">Create account</button>
+          <button
+            onClick={() => navigate("/register")}
+            className="text-blue-400 font-medium hover:underline"
+          >
+            Create account
+          </button>
         </p>
       </div>
     </div>

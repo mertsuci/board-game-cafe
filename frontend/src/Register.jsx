@@ -23,11 +23,31 @@ const Register = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (validate()) {
-      console.log("Registering...", formData);
-      // Here you will eventually call your Django API
+      try {
+        const response = await fetch('http://localhost:8000/api/register/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: formData.username,
+            email: formData.email,
+            password: formData.password
+          }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          alert("Registration Successful! Please login.");
+          navigate('/login');
+        } else {
+          alert(data.error || "Registration failed");
+        }
+      } catch (err) {
+        alert("Server connection error");
+      }
     }
   };
 

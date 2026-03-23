@@ -13,6 +13,11 @@ services:
       - "3306:3306"
     volumes:
       - ./mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10  
 
   # 2. The Django Backend
   backend:
@@ -23,7 +28,8 @@ services:
       - "8000:8000"
     env_file: .env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     # This command runs migrations then starts the dev server
     command: >
       sh -c "python manage.py migrate &&
