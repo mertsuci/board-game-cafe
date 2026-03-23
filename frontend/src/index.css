@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   --text: #6b6375;
   --text-h: #08060d;
@@ -47,6 +49,17 @@
 
   #social .button-icon {
     filter: invert(1) brightness(2);
+  }
+}
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background: linear-gradient(to bottom right, #0f172a, #1e293b); 
+    background-attachment: fixed;
   }
 }
 
