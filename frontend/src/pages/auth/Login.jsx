@@ -29,6 +29,11 @@ const Login = () => {
 
       if (response.ok) {
         setMessage("Login successful");
+        // Store token and user info
+        localStorage.setItem('token', data.token || 'user_token');
+        localStorage.setItem('userName', data.username || formData.email.split('@')[0]);
+        // Redirect to dashboard
+        setTimeout(() => navigate('/user/dashboard'), 500);
       } else {
         setMessage(data.error || "Login failed");
       }
