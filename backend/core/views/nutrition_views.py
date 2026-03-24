@@ -37,6 +37,21 @@ def filter_food_items(request):
 
 
 @csrf_exempt
+def filter_beverage_items(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    temperature = request.GET.get("temperature")
+    size = request.GET.get("size")
+
+    try:
+        rows = NutritionRepository.filter_beverage(temperature=temperature, size=size)
+        return JsonResponse({"items": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def create_order(request):
     if request.method != "POST":
         return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -99,5 +114,49 @@ def update_nutrition_availability(request):
 
         affected = NutritionRepository.update_item_availability(item_id, is_available)
         return JsonResponse({"message": "Availability updated", "affected_rows": affected}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def get_order_details(request, order_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        rows = NutritionRepository.get_order_details(order_id)
+        if not rows:
+            return JsonResponse({"error": "Order not found"}, status=404)
+        return JsonResponse({"order_details": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def calculate_order_total(request, order_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        calculation = NutritionRepository.calculate_order_total(order_id)
+        return JsonResponse({"calculation": calculation}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def update_order_total(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        order_id = data.get("order_id")
+        if order_id is None:
+            return JsonResponse({"error": "order_id is required"}, status=400)
+
+        affected = NutritionRepository.update_order_total_price(order_id)
+        details = NutritionRepository.get_order_details(order_id)
+        return JsonResponse({"message": "Order total updated", "affected_rows": affected, "order_details": details}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)

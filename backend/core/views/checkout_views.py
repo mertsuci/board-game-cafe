@@ -65,3 +65,35 @@ def update_session_fees(request):
         return JsonResponse({"message": "Session fees updated", "affected_rows": changed}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def calculate_session_bill(request, session_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        calculated = CheckoutRepository.calculate_total_bill(session_id)
+        if not calculated:
+            return JsonResponse({"error": "Session not found"}, status=404)
+        return JsonResponse({"calculation": calculated}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def apply_calculated_session_bill(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        if not session_id:
+            return JsonResponse({"error": "session_id is required"}, status=400)
+
+        affected = CheckoutRepository.apply_calculated_total_bill(session_id)
+        latest = CheckoutRepository.get_session_bill(session_id)
+        return JsonResponse({"message": "Calculated bill applied", "affected_rows": affected, "bill": latest}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)

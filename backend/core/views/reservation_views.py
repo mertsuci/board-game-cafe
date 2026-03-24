@@ -7,6 +7,35 @@ from core.repositories.reservation_repo import ReservationRepository
 
 
 @csrf_exempt
+def list_tables_by_branch(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    branch_id = request.GET.get("branch_id")
+    if not branch_id:
+        return JsonResponse({"error": "branch_id is required"}, status=400)
+
+    try:
+        rows = ReservationRepository.list_tables_by_branch(branch_id)
+        return JsonResponse({"tables": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_valid_time_slots(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    slot_date = request.GET.get("date")
+    try:
+        rows = ReservationRepository.list_valid_time_slots(slot_date)
+        return JsonResponse({"time_slots": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def list_available_slots(request):
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -20,6 +49,62 @@ def list_available_slots(request):
     try:
         rows = ReservationRepository.list_available_slots(branch_id, slot_date)
         return JsonResponse({"slots": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def validate_reservation_conflict(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    branch_id = request.GET.get("branch_id")
+    table_id = request.GET.get("table_id")
+    slot_date = request.GET.get("date")
+    start_hour = request.GET.get("start_hour")
+    end_hour = request.GET.get("end_hour")
+
+    if not all([branch_id, table_id, slot_date, start_hour, end_hour]):
+        return JsonResponse({"error": "branch_id, table_id, date, start_hour, end_hour are required"}, status=400)
+
+    try:
+        has_conflict = ReservationRepository.validate_reservation_conflict(
+            branch_id,
+            table_id,
+            slot_date,
+            start_hour,
+            end_hour,
+        )
+        return JsonResponse({"has_conflict": has_conflict}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def create_session_and_book_slot(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        slot_date = data.get("date")
+        start_hour = data.get("start_hour")
+        end_hour = data.get("end_hour")
+        table_fee = data.get("table_fee", 0)
+        food_drink_fee = data.get("food_drink_fee", 0)
+        damage_fee = data.get("damage_fee", 0)
+
+        if not all([slot_date, start_hour, end_hour]):
+            return JsonResponse({"error": "date, start_hour, end_hour are required"}, status=400)
+
+        session_id = ReservationRepository.create_session(
+            table_fee=table_fee,
+            food_drink_fee=food_drink_fee,
+            damage_fee=damage_fee,
+        )
+        ReservationRepository.book_session_slot(session_id, slot_date, start_hour, end_hour)
+
+        return JsonResponse({"message": "Session created and booked", "session_id": session_id}, status=201)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 
@@ -40,6 +125,71 @@ def create_reservation(request):
 
         affected = ReservationRepository.create_reservation(customer_id, session_id, number_of_people)
         return JsonResponse({"message": "Reservation created", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_game_copies_by_branch(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    branch_id = request.GET.get("branch_id")
+    only_available_raw = request.GET.get("only_available", "true")
+    only_available = only_available_raw.lower() in ["1", "true", "yes"]
+
+    if not branch_id:
+        return JsonResponse({"error": "branch_id is required"}, status=400)
+
+    try:
+        rows = ReservationRepository.list_game_copies_by_branch(branch_id, only_available=only_available)
+        return JsonResponse({"game_copies": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def attach_game_copy_to_session(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        game_id = data.get("game_id")
+        copy_id = data.get("copy_id")
+
+        if None in [session_id, game_id, copy_id]:
+            return JsonResponse({"error": "session_id, game_id, copy_id are required"}, status=400)
+
+        affected = ReservationRepository.attach_game_copy_to_session(session_id, game_id, copy_id)
+        return JsonResponse({"message": "Game copy attached to session", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def update_game_copy_state(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        game_id = data.get("game_id")
+        copy_id = data.get("copy_id")
+        copy_condition = data.get("condition")
+        is_available = data.get("is_available")
+
+        if None in [game_id, copy_id]:
+            return JsonResponse({"error": "game_id and copy_id are required"}, status=400)
+
+        affected = ReservationRepository.update_game_copy_state(
+            game_id,
+            copy_id,
+            copy_condition=copy_condition,
+            is_available=is_available,
+        )
+        return JsonResponse({"message": "Game copy state updated", "affected_rows": affected}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

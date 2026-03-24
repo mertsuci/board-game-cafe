@@ -38,6 +38,27 @@ class NutritionRepository:
         return execute_read(sql, params)
 
     @staticmethod
+    def filter_beverage(temperature=None, size=None):
+        sql = """
+            SELECT n.item_id, n.name, n.price, n.description, b.temperature, b.size
+            FROM NUTRITION n
+            JOIN BEVERAGE b ON n.item_id = b.item_id
+            WHERE n.is_available = TRUE
+        """
+        params = []
+
+        if temperature:
+            sql += " AND b.temperature = %s"
+            params.append(temperature)
+
+        if size:
+            sql += " AND b.size = %s"
+            params.append(size)
+
+        sql += " ORDER BY n.name"
+        return execute_read(sql, params)
+
+    @staticmethod
     def create_order(order_id, order_status, total_price, timestamp_value, customer_id):
         sql = """
             INSERT INTO ORDER_ENTITY (order_id, order_status, total_price, timestamp, customer_id)
@@ -57,3 +78,57 @@ class NutritionRepository:
     def update_item_availability(item_id, is_available):
         sql = "UPDATE NUTRITION SET is_available = %s WHERE item_id = %s"
         return execute_write(sql, [is_available, item_id])
+
+    @staticmethod
+    def get_order_details(order_id):
+        sql = """
+            SELECT
+                o.order_id,
+                o.order_status,
+                o.total_price,
+                o.timestamp,
+                o.customer_id,
+                oi.item_id,
+                n.name AS item_name,
+                n.price AS unit_price,
+                oi.quantity,
+                (n.price * oi.quantity) AS line_total
+            FROM ORDER_ENTITY o
+            LEFT JOIN ORDER_ITEM oi ON o.order_id = oi.order_id
+            LEFT JOIN NUTRITION n ON oi.item_id = n.item_id
+            WHERE o.order_id = %s
+            ORDER BY oi.item_id
+        """
+        return execute_read(sql, [order_id])
+
+    @staticmethod
+    def calculate_order_total(order_id):
+        sql = """
+            SELECT
+                oi.order_id,
+                COALESCE(SUM(oi.quantity * n.price), 0) AS calculated_total
+            FROM ORDER_ITEM oi
+            JOIN NUTRITION n ON oi.item_id = n.item_id
+            WHERE oi.order_id = %s
+            GROUP BY oi.order_id
+        """
+        rows = execute_read(sql, [order_id])
+        if rows:
+            return rows[0]
+        return {"order_id": order_id, "calculated_total": 0}
+
+    @staticmethod
+    def update_order_total_price(order_id):
+        sql = """
+            UPDATE ORDER_ENTITY o
+            LEFT JOIN (
+                SELECT oi.order_id, COALESCE(SUM(oi.quantity * n.price), 0) AS total
+                FROM ORDER_ITEM oi
+                JOIN NUTRITION n ON oi.item_id = n.item_id
+                WHERE oi.order_id = %s
+                GROUP BY oi.order_id
+            ) calc ON o.order_id = calc.order_id
+            SET o.total_price = COALESCE(calc.total, 0)
+            WHERE o.order_id = %s
+        """
+        return execute_write(sql, [order_id, order_id])

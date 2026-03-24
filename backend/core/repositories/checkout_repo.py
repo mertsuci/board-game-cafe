@@ -29,3 +29,27 @@ class CheckoutRepository:
     def update_total_bill(session_id, bill):
         sql = "UPDATE SESSION SET bill = %s WHERE session_id = %s"
         return execute_write(sql, [bill, session_id])
+
+    @staticmethod
+    def calculate_total_bill(session_id):
+        sql = """
+            SELECT
+                session_id,
+                table_fee,
+                food_drink_fee,
+                damage_fee,
+                (table_fee + food_drink_fee + damage_fee) AS calculated_total
+            FROM `SESSION`
+            WHERE session_id = %s
+        """
+        rows = execute_read(sql, [session_id])
+        return rows[0] if rows else None
+
+    @staticmethod
+    def apply_calculated_total_bill(session_id):
+        sql = """
+            UPDATE `SESSION`
+            SET bill = table_fee + food_drink_fee + damage_fee
+            WHERE session_id = %s
+        """
+        return execute_write(sql, [session_id])
