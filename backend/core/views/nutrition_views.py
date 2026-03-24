@@ -1,0 +1,103 @@
+import json
+
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+
+from core.repositories.nutrition_repo import NutritionRepository
+
+
+@csrf_exempt
+def list_nutrition_items(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        items = NutritionRepository.list_available_items()
+        return JsonResponse({"items": items}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def filter_food_items(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    category = request.GET.get("category")
+    is_vegan_raw = request.GET.get("is_vegan")
+    is_vegan = None
+    if is_vegan_raw is not None:
+        is_vegan = is_vegan_raw.lower() in ["1", "true", "yes"]
+
+    try:
+        rows = NutritionRepository.filter_food(category=category, is_vegan=is_vegan)
+        return JsonResponse({"items": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def create_order(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        order_id = data.get("order_id")
+        order_status = data.get("order_status")
+        total_price = data.get("total_price")
+        timestamp_value = data.get("timestamp")
+        customer_id = data.get("customer_id")
+
+        if None in [order_id, order_status, total_price, timestamp_value, customer_id]:
+            return JsonResponse({"error": "order_id, order_status, total_price, timestamp, customer_id are required"}, status=400)
+
+        affected = NutritionRepository.create_order(
+            order_id=order_id,
+            order_status=order_status,
+            total_price=total_price,
+            timestamp_value=timestamp_value,
+            customer_id=customer_id,
+        )
+        return JsonResponse({"message": "Order created", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def add_order_item(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        order_id = data.get("order_id")
+        item_id = data.get("item_id")
+        quantity = data.get("quantity")
+
+        if None in [order_id, item_id, quantity]:
+            return JsonResponse({"error": "order_id, item_id, quantity are required"}, status=400)
+
+        affected = NutritionRepository.add_order_item(order_id, item_id, quantity)
+        return JsonResponse({"message": "Order item added", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def update_nutrition_availability(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        item_id = data.get("item_id")
+        is_available = data.get("is_available")
+
+        if item_id is None or is_available is None:
+            return JsonResponse({"error": "item_id and is_available are required"}, status=400)
+
+        affected = NutritionRepository.update_item_availability(item_id, is_available)
+        return JsonResponse({"message": "Availability updated", "affected_rows": affected}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)

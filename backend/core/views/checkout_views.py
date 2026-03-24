@@ -1,0 +1,67 @@
+import json
+
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+
+from core.repositories.checkout_repo import CheckoutRepository
+
+
+@csrf_exempt
+def get_session_bill(request, session_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        bill_row = CheckoutRepository.get_session_bill(session_id)
+        if not bill_row:
+            return JsonResponse({"error": "Session not found"}, status=404)
+        return JsonResponse({"bill": bill_row}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def add_incident(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        game_id = data.get("game_id")
+        copy_id = data.get("copy_id")
+        description = data.get("description")
+        fee = data.get("fee")
+
+        if not all([session_id, game_id, copy_id, description]) or fee is None:
+            return JsonResponse({"error": "session_id, game_id, copy_id, description, fee are required"}, status=400)
+
+        affected = CheckoutRepository.add_incident(session_id, game_id, copy_id, description, fee)
+        return JsonResponse({"message": "Incident added", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def update_session_fees(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        damage_fee = data.get("damage_fee")
+        bill = data.get("bill")
+
+        if not session_id:
+            return JsonResponse({"error": "session_id is required"}, status=400)
+
+        changed = 0
+        if damage_fee is not None:
+            changed += CheckoutRepository.update_damage_fee(session_id, damage_fee)
+        if bill is not None:
+            changed += CheckoutRepository.update_total_bill(session_id, bill)
+
+        return JsonResponse({"message": "Session fees updated", "affected_rows": changed}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
