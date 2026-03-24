@@ -12,9 +12,11 @@ import {
   Moon, 
   Sun, 
   Bell, 
-  CoffeeIcon
+  CoffeeIcon,
+  Home
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import Dashboard from '../../pages/user/Dashboard';
 
 const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -25,6 +27,7 @@ const Layout = ({ children }) => {
   const userName = localStorage.getItem('userName') || 'User';
 
   const navigationItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: Home, path: '/user/dashboard' },
     { id: 'reservations', label: 'Table Reservation', icon: Calendar, path: '/user/reservations' },
     { id: 'menu', label: 'Menu', icon: CoffeeIcon, path: '/user/menu' },
     { id: 'library', label: 'Game Library', icon: BookOpen, path: '/user/library' },
