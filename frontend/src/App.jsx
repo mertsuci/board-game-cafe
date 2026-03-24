@@ -2,6 +2,12 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
 import UserDashboard from './pages/user/Dashboard';
+import TableReservation from './pages/user/TableReservation';
+import Menu from './pages/user/Menu';
+import GameLibrary from './pages/user/GameLibrary';
+import MyReservations from './pages/user/MyReservations';
+import Tournaments from './pages/user/Tournaments';
+import LoyaltyDashboard from './pages/user/LoyaltyDashboard';
 import Layout from './components/user/Layout';
 
 function App() {
@@ -30,7 +36,7 @@ function App() {
           path="/user/reservations" 
           element={
             <Layout>
-              <div className="text-white">Table Reservations Page</div>
+              <TableReservation />
             </Layout>
           } 
         />
@@ -38,7 +44,7 @@ function App() {
           path="/user/menu" 
           element={
             <Layout>
-              <div className="text-white">Menu Page</div>
+              <Menu />
             </Layout>
           } 
         />
@@ -46,7 +52,15 @@ function App() {
           path="/user/library" 
           element={
             <Layout>
-              <div className="text-white">Game Library Page</div>
+              <GameLibrary />
+            </Layout>
+          } 
+        />
+        <Route 
+          path="/user/my-reservations" 
+          element={
+            <Layout>
+              <MyReservations />
             </Layout>
           } 
         />
@@ -54,15 +68,16 @@ function App() {
           path="/user/tournaments" 
           element={
             <Layout>
-              <div className="text-white">Tournaments Page</div>
+              <Tournaments />
             </Layout>
+
           } 
         />
         <Route 
           path="/user/loyalty" 
           element={
             <Layout>
-              <div className="text-white">Loyalty Dashboard Page</div>
+              <LoyaltyDashboard />
             </Layout>
           } 
         />
