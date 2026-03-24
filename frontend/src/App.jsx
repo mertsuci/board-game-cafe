@@ -10,6 +10,15 @@ import Tournaments from './pages/user/Tournaments';
 import LoyaltyDashboard from './pages/user/LoyaltyDashboard';
 import Layout from './components/user/Layout';
 
+// Admin Pages
+import AdminDashboard from './pages/admin/Dashboard';
+import AdminTableManagement from './pages/admin/TableManagement';
+import AdminCheckinCheckout from './pages/admin/CheckinCheckout';
+import AdminGameManagement from './pages/admin/GameManagement';
+import AdminCustomerManagement from './pages/admin/CustomerManagement';
+import AdminIncidents from './pages/admin/Incidents';
+import AdminBilling from './pages/admin/Billing';
+
 function App() {
   return (
     <Router>
@@ -80,6 +89,36 @@ function App() {
               <LoyaltyDashboard />
             </Layout>
           } 
+        />
+
+        {/* Admin Routes */}
+        <Route 
+          path="/admin/dashboard" 
+          element={<AdminDashboard />} 
+        />
+        <Route 
+          path="/admin/reservations" 
+          element={<AdminTableManagement />} 
+        />
+        <Route 
+          path="/admin/checkin-checkout" 
+          element={<AdminCheckinCheckout />} 
+        />
+        <Route 
+          path="/admin/games" 
+          element={<AdminGameManagement />} 
+        />
+        <Route 
+          path="/admin/customers" 
+          element={<AdminCustomerManagement />} 
+        />
+        <Route 
+          path="/admin/incidents" 
+          element={<AdminIncidents />} 
+        />
+        <Route 
+          path="/admin/billing" 
+          element={<AdminBilling />} 
         />
       </Routes>
     </Router>
