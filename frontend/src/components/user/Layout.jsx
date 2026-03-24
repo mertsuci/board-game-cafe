@@ -30,7 +30,7 @@ const Layout = ({ children }) => {
     { id: 'library', label: 'Game Library', icon: BookOpen, path: '/user/library' },
     { id: 'my-reservations', label: 'My Reservations', icon: Clock, path: '/user/dashboard' },
     { id: 'tournaments', label: 'Tournaments', icon: Trophy, path: '/user/tournaments' },
-    { id: 'loyalty', label: 'Loyalty Dashboard', icon: Gift, path: '/user/loyal ty' },
+    { id: 'loyalty', label: 'Loyalty Dashboard', icon: Gift, path: '/user/loyalty' },
   ];
 
   const handleLogout = () => {
