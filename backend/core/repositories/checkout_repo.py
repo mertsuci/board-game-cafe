@@ -5,7 +5,11 @@ class CheckoutRepository:
     @staticmethod
     def get_session_bill(session_id):
         sql = """
-            SELECT session_id, bill, food_drink_fee, damage_fee, table_fee
+            SELECT session_id,
+                   food_beverage_fee,
+                   damage_fee,
+                   table_fee,
+                   (food_beverage_fee + damage_fee + table_fee) AS total_bill
             FROM SESSION
             WHERE session_id = %s
         """
@@ -15,10 +19,15 @@ class CheckoutRepository:
     @staticmethod
     def add_incident(session_id, game_id, copy_id, description, fee):
         sql = """
-            INSERT INTO CREATE_INCIDENT (session_id, game_id, copy_id, description, fee)
+            INSERT INTO GAME_CREATE_INCIDENT (game_id, copy_id, session_id, description, fee)
             VALUES (%s, %s, %s, %s, %s)
         """
-        return execute_write(sql, [session_id, game_id, copy_id, description, fee])
+        return execute_write(sql, [game_id, copy_id, session_id, description, fee])
+
+    @staticmethod
+    def update_food_beverage_fee(session_id, food_beverage_fee):
+        sql = "UPDATE SESSION SET food_beverage_fee = %s WHERE session_id = %s"
+        return execute_write(sql, [food_beverage_fee, session_id])
 
     @staticmethod
     def update_damage_fee(session_id, damage_fee):
@@ -26,20 +35,20 @@ class CheckoutRepository:
         return execute_write(sql, [damage_fee, session_id])
 
     @staticmethod
-    def update_total_bill(session_id, bill):
-        sql = "UPDATE SESSION SET bill = %s WHERE session_id = %s"
-        return execute_write(sql, [bill, session_id])
+    def update_table_fee(session_id, table_fee):
+        sql = "UPDATE SESSION SET table_fee = %s WHERE session_id = %s"
+        return execute_write(sql, [table_fee, session_id])
 
     @staticmethod
     def calculate_total_bill(session_id):
         sql = """
             SELECT
                 session_id,
-                table_fee,
-                food_drink_fee,
+                food_beverage_fee,
                 damage_fee,
-                (table_fee + food_drink_fee + damage_fee) AS calculated_total
-            FROM `SESSION`
+                table_fee,
+                (food_beverage_fee + damage_fee + table_fee) AS calculated_total
+            FROM SESSION
             WHERE session_id = %s
         """
         rows = execute_read(sql, [session_id])
@@ -47,9 +56,5 @@ class CheckoutRepository:
 
     @staticmethod
     def apply_calculated_total_bill(session_id):
-        sql = """
-            UPDATE `SESSION`
-            SET bill = table_fee + food_drink_fee + damage_fee
-            WHERE session_id = %s
-        """
-        return execute_write(sql, [session_id])
+        calculated = CheckoutRepository.calculate_total_bill(session_id)
+        return 1 if calculated else 0

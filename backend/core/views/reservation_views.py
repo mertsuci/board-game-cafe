@@ -87,15 +87,39 @@ def create_session_and_book_slot(request):
 
     try:
         data = json.loads(request.body)
+        customer_id = data.get("customer_id")
+        branch_id = data.get("branch_id")
+        table_id = data.get("table_id")
         slot_date = data.get("date")
         start_hour = data.get("start_hour")
         end_hour = data.get("end_hour")
+        number_of_people = data.get("number_of_people", 1)
         table_fee = data.get("table_fee", 0)
-        food_drink_fee = data.get("food_drink_fee", 0)
+        food_drink_fee = data.get("food_beverage_fee", data.get("food_drink_fee", 0))
         damage_fee = data.get("damage_fee", 0)
 
-        if not all([slot_date, start_hour, end_hour]):
-            return JsonResponse({"error": "date, start_hour, end_hour are required"}, status=400)
+        if not all([customer_id, branch_id, table_id, slot_date, start_hour, end_hour]):
+            return JsonResponse({"error": "customer_id, branch_id, table_id, date, start_hour, end_hour are required"}, status=400)
+
+        has_conflict = ReservationRepository.validate_reservation_conflict(
+            branch_id,
+            table_id,
+            slot_date,
+            start_hour,
+            end_hour,
+        )
+        if has_conflict:
+            return JsonResponse({"error": "Selected slot is not available"}, status=409)
+
+        ReservationRepository.create_time_slot(
+            start_hour=start_hour,
+            end_hour=end_hour,
+            slot_date=slot_date,
+            branch_id=branch_id,
+            table_id=table_id,
+            customer_id=customer_id,
+            number_of_people=number_of_people,
+        )
 
         session_id = ReservationRepository.create_session(
             table_fee=table_fee,
@@ -103,6 +127,7 @@ def create_session_and_book_slot(request):
             damage_fee=damage_fee,
         )
         ReservationRepository.book_session_slot(session_id, slot_date, start_hour, end_hour)
+        ReservationRepository.create_reservation(customer_id, session_id, number_of_people)
 
         return JsonResponse({"message": "Session created and booked", "session_id": session_id}, status=201)
     except Exception as error:

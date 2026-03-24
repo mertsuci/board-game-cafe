@@ -50,17 +50,20 @@ def update_session_fees(request):
     try:
         data = json.loads(request.body)
         session_id = data.get("session_id")
+        food_beverage_fee = data.get("food_beverage_fee")
         damage_fee = data.get("damage_fee")
-        bill = data.get("bill")
+        table_fee = data.get("table_fee")
 
         if not session_id:
             return JsonResponse({"error": "session_id is required"}, status=400)
 
         changed = 0
+        if food_beverage_fee is not None:
+            changed += CheckoutRepository.update_food_beverage_fee(session_id, food_beverage_fee)
         if damage_fee is not None:
             changed += CheckoutRepository.update_damage_fee(session_id, damage_fee)
-        if bill is not None:
-            changed += CheckoutRepository.update_total_bill(session_id, bill)
+        if table_fee is not None:
+            changed += CheckoutRepository.update_table_fee(session_id, table_fee)
 
         return JsonResponse({"message": "Session fees updated", "affected_rows": changed}, status=200)
     except Exception as error:

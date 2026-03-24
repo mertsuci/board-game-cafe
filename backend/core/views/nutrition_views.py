@@ -62,10 +62,10 @@ def create_order(request):
         order_status = data.get("order_status")
         total_price = data.get("total_price")
         timestamp_value = data.get("timestamp")
-        customer_id = data.get("customer_id")
+        customer_id = data.get("user_id", data.get("customer_id"))
 
         if None in [order_id, order_status, total_price, timestamp_value, customer_id]:
-            return JsonResponse({"error": "order_id, order_status, total_price, timestamp, customer_id are required"}, status=400)
+            return JsonResponse({"error": "order_id, order_status, total_price, timestamp, user_id are required"}, status=400)
 
         affected = NutritionRepository.create_order(
             order_id=order_id,

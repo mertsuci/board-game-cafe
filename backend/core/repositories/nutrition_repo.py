@@ -61,15 +61,15 @@ class NutritionRepository:
     @staticmethod
     def create_order(order_id, order_status, total_price, timestamp_value, customer_id):
         sql = """
-            INSERT INTO ORDER_ENTITY (order_id, order_status, total_price, timestamp, customer_id)
+            INSERT INTO ORDER_ENTITY (order_id, user_id, order_status, total_price, timestamp)
             VALUES (%s, %s, %s, %s, %s)
         """
-        return execute_write(sql, [order_id, order_status, total_price, timestamp_value, customer_id])
+        return execute_write(sql, [order_id, customer_id, order_status, total_price, timestamp_value])
 
     @staticmethod
     def add_order_item(order_id, item_id, quantity):
         sql = """
-            INSERT INTO ORDER_ITEM (order_id, item_id, quantity)
+            INSERT INTO ORDER_NUTRITION (order_id, item_id, quantity)
             VALUES (%s, %s, %s)
         """
         return execute_write(sql, [order_id, item_id, quantity])
@@ -87,17 +87,17 @@ class NutritionRepository:
                 o.order_status,
                 o.total_price,
                 o.timestamp,
-                o.customer_id,
-                oi.item_id,
+                o.user_id,
+                ont.item_id,
                 n.name AS item_name,
                 n.price AS unit_price,
-                oi.quantity,
-                (n.price * oi.quantity) AS line_total
+                ont.quantity,
+                (n.price * ont.quantity) AS line_total
             FROM ORDER_ENTITY o
-            LEFT JOIN ORDER_ITEM oi ON o.order_id = oi.order_id
-            LEFT JOIN NUTRITION n ON oi.item_id = n.item_id
+            LEFT JOIN ORDER_NUTRITION ont ON o.order_id = ont.order_id
+            LEFT JOIN NUTRITION n ON ont.item_id = n.item_id
             WHERE o.order_id = %s
-            ORDER BY oi.item_id
+            ORDER BY ont.item_id
         """
         return execute_read(sql, [order_id])
 
@@ -105,12 +105,12 @@ class NutritionRepository:
     def calculate_order_total(order_id):
         sql = """
             SELECT
-                oi.order_id,
-                COALESCE(SUM(oi.quantity * n.price), 0) AS calculated_total
-            FROM ORDER_ITEM oi
-            JOIN NUTRITION n ON oi.item_id = n.item_id
-            WHERE oi.order_id = %s
-            GROUP BY oi.order_id
+                ont.order_id,
+                COALESCE(SUM(ont.quantity * n.price), 0) AS calculated_total
+            FROM ORDER_NUTRITION ont
+            JOIN NUTRITION n ON ont.item_id = n.item_id
+            WHERE ont.order_id = %s
+            GROUP BY ont.order_id
         """
         rows = execute_read(sql, [order_id])
         if rows:
@@ -122,11 +122,11 @@ class NutritionRepository:
         sql = """
             UPDATE ORDER_ENTITY o
             LEFT JOIN (
-                SELECT oi.order_id, COALESCE(SUM(oi.quantity * n.price), 0) AS total
-                FROM ORDER_ITEM oi
-                JOIN NUTRITION n ON oi.item_id = n.item_id
-                WHERE oi.order_id = %s
-                GROUP BY oi.order_id
+                SELECT ont.order_id, COALESCE(SUM(ont.quantity * n.price), 0) AS total
+                FROM ORDER_NUTRITION ont
+                JOIN NUTRITION n ON ont.item_id = n.item_id
+                WHERE ont.order_id = %s
+                GROUP BY ont.order_id
             ) calc ON o.order_id = calc.order_id
             SET o.total_price = COALESCE(calc.total, 0)
             WHERE o.order_id = %s
