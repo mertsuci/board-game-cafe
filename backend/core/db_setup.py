@@ -79,6 +79,8 @@ def _should_ignore_statement_error(error):
 
 
 def _seed_default_data(cursor):
+    _ensure_table_entity_capacity(cursor)
+
     cursor.execute("SELECT COUNT(*) FROM BRANCH")
     branch_count = cursor.fetchone()[0]
     if branch_count == 0:
@@ -97,29 +99,37 @@ def _seed_default_data(cursor):
     table_count = cursor.fetchone()[0]
     if table_count == 0:
         table_rows = []
+        capacity_pattern = {1: 2, 2: 2, 3: 4, 4: 4, 5: 6, 6: 8}
         for branch_id in [1, 2]:
             for table_id in range(1, 7):
-                table_rows.append((branch_id, table_id))
+                table_rows.append((branch_id, table_id, capacity_pattern.get(table_id, 4)))
         cursor.executemany(
-            "INSERT INTO TABLE_ENTITY (branch_id, table_id) VALUES (%s, %s)",
+            "INSERT INTO TABLE_ENTITY (branch_id, table_id, capacity) VALUES (%s, %s, %s)",
             table_rows,
         )
+    else:
+        capacity_pattern = {1: 2, 2: 2, 3: 4, 4: 4, 5: 6, 6: 8}
+        for table_id, capacity in capacity_pattern.items():
+            cursor.execute(
+                "UPDATE TABLE_ENTITY SET capacity = %s WHERE table_id = %s AND (capacity IS NULL OR capacity = 4)",
+                [capacity, table_id],
+            )
 
-    cursor.execute("SELECT COUNT(*) FROM GAME")
-    game_count = cursor.fetchone()[0]
-    if game_count == 0:
-        cursor.executemany(
-            """
-            INSERT INTO GAME (game_id, name, genre, player_count_range, avg_play_time, description, complexity_rate)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (1, "Catan", "Strategy", "3-4", 90, "Trade, build, and expand across the island.", 2.5),
-                (2, "Ticket to Ride", "Family", "2-5", 60, "Claim train routes and connect cities.", 1.9),
-                (3, "Azul", "Abstract", "2-4", 45, "Draft colorful tiles and decorate your wall.", 2.0),
-                (4, "Wingspan", "Engine Builder", "1-5", 70, "Build a thriving bird habitat.", 2.8),
-            ],
-        )
+    cursor.executemany(
+        """
+        INSERT IGNORE INTO GAME (game_id, name, genre, player_count_range, avg_play_time, description, complexity_rate)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """,
+        [
+            (1, "Catan", "Strategy", "3-4", 90, "Trade, build, and expand across the island.", 2.5),
+            (2, "Ticket to Ride", "Family", "2-5", 60, "Claim train routes and connect cities.", 1.9),
+            (3, "Azul", "Abstract", "2-4", 45, "Draft colorful tiles and decorate your wall.", 2.0),
+            (4, "Wingspan", "Engine Builder", "1-5", 70, "Build a thriving bird habitat.", 2.8),
+            (5, "Carcassonne", "Tile Placement", "2-5", 45, "Build medieval landscapes with roads and cities.", 1.9),
+            (6, "Splendor", "Engine Builder", "2-4", 35, "Collect gems and attract nobles.", 1.8),
+            (7, "7 Wonders Duel", "Strategy", "2", 30, "Draft cards and build ancient civilizations head-to-head.", 2.2),
+        ],
+    )
 
     cursor.execute("SELECT COUNT(*) FROM LOYALITY_TIER")
     tier_count = cursor.fetchone()[0]
@@ -138,23 +148,23 @@ def _seed_default_data(cursor):
 
     cursor.execute("UPDATE CUSTOMER SET tier_id = 1 WHERE tier_id IS NULL")
 
-    cursor.execute("SELECT COUNT(*) FROM GAME_COPY")
-    copy_count = cursor.fetchone()[0]
-    if copy_count == 0:
-        cursor.executemany(
-            """
-            INSERT INTO GAME_COPY (game_id, copy_id, `condition`, is_available, branch_id)
-            VALUES (%s, %s, %s, %s, %s)
-            """,
-            [
-                (1, 1, "Excellent", True, 1),
-                (1, 2, "Good", True, 2),
-                (2, 1, "Excellent", True, 1),
-                (2, 2, "Good", True, 2),
-                (3, 1, "Excellent", True, 1),
-                (4, 1, "Good", True, 2),
-            ],
-        )
+    cursor.executemany(
+        """
+        INSERT IGNORE INTO GAME_COPY (game_id, copy_id, `condition`, is_available, branch_id)
+        VALUES (%s, %s, %s, %s, %s)
+        """,
+        [
+            (1, 1, "Excellent", True, 1),
+            (1, 2, "Good", True, 2),
+            (2, 1, "Excellent", True, 1),
+            (2, 2, "Good", True, 2),
+            (3, 1, "Excellent", True, 1),
+            (4, 1, "Good", True, 2),
+            (5, 1, "Excellent", True, 1),
+            (6, 1, "Excellent", True, 2),
+            (7, 1, "Excellent", True, 1),
+        ],
+    )
 
     cursor.execute("SELECT COUNT(*) FROM NUTRITION")
     nutrition_count = cursor.fetchone()[0]
@@ -172,6 +182,21 @@ def _seed_default_data(cursor):
                 (5, "Brownie", 90.00, "Chocolate brownie slice.", True),
             ],
         )
+
+
+def _ensure_table_entity_capacity(cursor):
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'TABLE_ENTITY'
+          AND column_name = 'capacity'
+        """
+    )
+    has_capacity = cursor.fetchone()[0] > 0
+    if not has_capacity:
+        cursor.execute("ALTER TABLE TABLE_ENTITY ADD COLUMN capacity INT NOT NULL DEFAULT 4")
         cursor.executemany(
             "INSERT INTO BEVERAGE (item_id, temperature, size) VALUES (%s, %s, %s)",
             [

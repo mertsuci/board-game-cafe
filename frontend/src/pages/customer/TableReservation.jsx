@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Clock, Users, MapPin, CheckCircle2 } from 'lucide-react';
+import { Calendar, Clock, Users, MapPin, CheckCircle2, Search, Sparkles } from 'lucide-react';
 
 import { apiRequest, getCurrentUser } from '../../lib/api';
 
@@ -20,6 +20,10 @@ const TableReservation = () => {
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
   const [selectedTable, setSelectedTable] = useState('');
+  const [games, setGames] = useState([]);
+  const [gameSearch, setGameSearch] = useState('');
+  const [selectedGame, setSelectedGame] = useState('');
+  const [gameSuggestions, setGameSuggestions] = useState([]);
   const [partySize, setPartySize] = useState(2);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -41,21 +45,48 @@ const TableReservation = () => {
   }, []);
 
   useEffect(() => {
-    if (!selectedBranch) {
+    if (!selectedBranch || !selectedDate || !selectedTimeSlot) {
       setTables([]);
+      setSelectedTable('');
       return;
     }
 
     const loadTables = async () => {
       try {
-        const data = await apiRequest(`/tables/?branch_id=${selectedBranch}`);
+        const params = new URLSearchParams({
+          branch_id: selectedBranch,
+          date: selectedDate,
+          start_hour: selectedTimeSlot.start,
+          end_hour: selectedTimeSlot.end,
+          party_size: String(partySize),
+        });
+        const data = await apiRequest(`/tables/?${params.toString()}`);
         setTables(data.tables || []);
+        setSelectedTable('');
       } catch (error) {
         setMessage(error.message);
       }
     };
 
     loadTables();
+  }, [selectedBranch, selectedDate, selectedTime, partySize]);
+
+  useEffect(() => {
+    if (!selectedBranch) {
+      setGames([]);
+      return;
+    }
+
+    const loadGames = async () => {
+      try {
+        const data = await apiRequest(`/games/?branch_id=${selectedBranch}`);
+        setGames(data.games || []);
+      } catch (error) {
+        setMessage(error.message);
+      }
+    };
+
+    loadGames();
   }, [selectedBranch]);
 
   const selectedBranchDetails = useMemo(
@@ -64,6 +95,11 @@ const TableReservation = () => {
   );
 
   const selectedTimeSlot = TIME_SLOTS.find((slot) => slot.label === selectedTime);
+  const filteredGames = useMemo(
+    () =>
+      games.filter((game) => game.name.toLowerCase().includes(gameSearch.toLowerCase())),
+    [games, gameSearch],
+  );
 
   const handleReservation = async () => {
     if (!currentUser?.id) {
@@ -91,13 +127,24 @@ const TableReservation = () => {
           end_hour: selectedTimeSlot.end,
           number_of_people: partySize,
           table_fee: partySize * 75,
+          preferred_game_id: selectedGame ? Number(selectedGame) : null,
         }),
       });
 
       setMessage('Reservation created successfully.');
       setSelectedTable('');
       setSelectedTime('');
+      setSelectedGame('');
+      setGameSuggestions([]);
     } catch (error) {
+      if (error.message.includes('Preferred game')) {
+        try {
+          const suggestionData = await apiRequest(`/games/suggestions/?game_id=${selectedGame}&branch_id=${selectedBranch}`);
+          setGameSuggestions(suggestionData.suggestions || []);
+        } catch (suggestionError) {
+          setGameSuggestions([]);
+        }
+      }
       setMessage(error.message);
     } finally {
       setIsLoading(false);
@@ -181,26 +228,80 @@ const TableReservation = () => {
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-2">Available Tables</label>
               <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto">
-                {tables.map((table) => (
-                  <button
-                    key={`${table.branch_id}-${table.table_id}`}
-                    onClick={() => setSelectedTable(String(table.table_id))}
-                    className={`p-3 rounded-lg border text-left transition-all ${
-                      selectedTable === String(table.table_id)
-                        ? 'bg-blue-600 border-blue-500 text-white'
-                        : 'bg-slate-700 border-slate-600 text-slate-300 hover:bg-slate-600'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center">
-                      <div>
-                        <p className="font-medium">Table {table.table_id}</p>
-                        <p className="text-sm opacity-75">Branch #{table.branch_id}</p>
+                {tables.length ? (
+                  tables.map((table) => (
+                    <button
+                      key={`${table.branch_id}-${table.table_id}`}
+                      onClick={() => setSelectedTable(String(table.table_id))}
+                      className={`p-3 rounded-lg border text-left transition-all ${
+                        selectedTable === String(table.table_id)
+                          ? 'bg-blue-600 border-blue-500 text-white'
+                          : 'bg-slate-700 border-slate-600 text-slate-300 hover:bg-slate-600'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center">
+                        <div>
+                          <p className="font-medium">Table {table.table_id}</p>
+                          <p className="text-sm opacity-75">Capacity {table.capacity}</p>
+                        </div>
+                        {selectedTable === String(table.table_id) ? <CheckCircle2 size={18} /> : <Users size={18} />}
                       </div>
-                      {selectedTable === String(table.table_id) ? <CheckCircle2 size={18} /> : <Users size={18} />}
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  ))
+                ) : (
+                  <div className="rounded-lg border border-slate-600 bg-slate-700 px-4 py-4 text-sm text-slate-300">
+                    No suitable tables available for this branch, slot, and party size.
+                  </div>
+                )}
               </div>
+            </div>
+
+            <div className="space-y-3">
+              <label className="block text-sm font-medium text-slate-300">Reserve a Game for This Session</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-3 text-slate-400" size={16} />
+                <input
+                  type="text"
+                  value={gameSearch}
+                  onChange={(e) => setGameSearch(e.target.value)}
+                  placeholder="Search game by name..."
+                  className="w-full rounded-lg border border-slate-600 bg-slate-700 pl-10 pr-4 py-2 text-white"
+                />
+              </div>
+              <select
+                value={selectedGame}
+                onChange={(e) => {
+                  setSelectedGame(e.target.value);
+                  setGameSuggestions([]);
+                }}
+                className="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white"
+              >
+                <option value="">No game reserved</option>
+                {filteredGames.map((game) => (
+                  <option key={game.game_id} value={game.game_id}>
+                    {game.name} • {game.genre || 'General'} • {Number(game.available_copies || 0) > 0 ? 'Available' : 'Unavailable'}
+                  </option>
+                ))}
+              </select>
+              {gameSuggestions.length ? (
+                <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 p-4">
+                  <p className="inline-flex items-center gap-2 text-sm font-medium text-amber-300">
+                    <Sparkles size={16} />
+                    Similar available games
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {gameSuggestions.map((game) => (
+                      <button
+                        key={game.game_id}
+                        onClick={() => setSelectedGame(String(game.game_id))}
+                        className="rounded-full border border-amber-300/20 px-3 py-2 text-sm text-white hover:bg-slate-700"
+                      >
+                        {game.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
 
             <button

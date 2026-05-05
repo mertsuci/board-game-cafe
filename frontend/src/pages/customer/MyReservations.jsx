@@ -6,6 +6,8 @@ import { apiRequest, getCurrentUser } from '../../lib/api';
 const MyReservations = () => {
   const currentUser = getCurrentUser();
   const [reservations, setReservations] = useState([]);
+  const [sessionGames, setSessionGames] = useState({});
+  const [ratingDrafts, setRatingDrafts] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -66,6 +68,54 @@ const MyReservations = () => {
     }
   };
 
+  const loadSessionGames = async (sessionId) => {
+    if (!sessionId || sessionGames[sessionId]) return;
+    try {
+      const data = await apiRequest(`/session-game-copies/${sessionId}/?user_id=${currentUser.id}`);
+      setSessionGames((current) => ({ ...current, [sessionId]: data.game_copies || [] }));
+      setRatingDrafts((current) => {
+        const next = { ...current };
+        (data.game_copies || []).forEach((game) => {
+          next[`${sessionId}-${game.game_id}`] = {
+            rating: game.user_rating || 5,
+            comment: game.user_comment || '',
+          };
+        });
+        return next;
+      });
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
+  const saveRating = async (sessionId, gameId) => {
+    const draft = ratingDrafts[`${sessionId}-${gameId}`];
+    if (!draft) return;
+
+    try {
+      await apiRequest('/games/rating/', {
+        method: 'POST',
+        body: JSON.stringify({
+          game_id: gameId,
+          user_id: currentUser.id,
+          rating: Number(draft.rating),
+          comment: draft.comment,
+        }),
+      });
+      setMessage('Game rating saved.');
+      setSessionGames((current) => ({
+        ...current,
+        [sessionId]: (current[sessionId] || []).map((game) =>
+          game.game_id === gameId
+            ? { ...game, user_rating: draft.rating, user_comment: draft.comment }
+            : game,
+        ),
+      }));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
   const ReservationCard = ({ reservation, allowCancel }) => (
     <div className="glass-panel rounded-3xl p-6">
       <div className="flex items-start justify-between gap-4">
@@ -104,6 +154,74 @@ const MyReservations = () => {
           {reservation.number_of_people} people
         </div>
       </div>
+
+      {reservation.session_id ? (
+        <div className="mt-5 border-t border-slate-700 pt-4">
+          <button
+            onClick={() => loadSessionGames(reservation.session_id)}
+            className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-600"
+          >
+            {sessionGames[reservation.session_id] ? 'Refresh Reserved Games' : 'Load Reserved Games'}
+          </button>
+
+          {sessionGames[reservation.session_id]?.length ? (
+            <div className="mt-4 space-y-3">
+              {sessionGames[reservation.session_id].map((game) => {
+                const draftKey = `${reservation.session_id}-${game.game_id}`;
+                const draft = ratingDrafts[draftKey] || { rating: 5, comment: '' };
+                return (
+                  <div key={`${reservation.session_id}-${game.game_id}-${game.copy_id}`} className="rounded-2xl bg-slate-800 p-4">
+                    <p className="font-medium text-white">
+                      {game.game_name} • Copy #{game.copy_id}
+                    </p>
+                    <p className="text-sm text-slate-400 mt-1">Condition: {game.condition || 'Unknown'}</p>
+                    {!allowCancel ? (
+                      <div className="mt-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3">
+                        <select
+                          value={draft.rating}
+                          onChange={(e) => setRatingDrafts((current) => ({
+                            ...current,
+                            [draftKey]: {
+                              ...draft,
+                              rating: e.target.value,
+                            },
+                          }))}
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                        >
+                          {[1, 2, 3, 4, 5].map((rating) => (
+                            <option key={rating} value={rating}>{rating} / 5</option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={draft.comment}
+                          onChange={(e) => setRatingDrafts((current) => ({
+                            ...current,
+                            [draftKey]: {
+                              ...draft,
+                              comment: e.target.value,
+                            },
+                          }))}
+                          placeholder="Comment on this game..."
+                          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                        />
+                        <button
+                          onClick={() => saveRating(reservation.session_id, game.game_id)}
+                          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+                        >
+                          Save Rating
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : sessionGames[reservation.session_id] ? (
+            <div className="mt-4 rounded-lg bg-slate-800 px-4 py-3 text-slate-300">No reserved games linked to this session.</div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 

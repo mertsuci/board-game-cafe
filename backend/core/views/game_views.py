@@ -10,7 +10,57 @@ def list_games(request):
         return JsonResponse({"error": "Method not allowed"}, status=405)
 
     try:
-        games = GameRepository.list_games()
+        games = GameRepository.list_games(
+            search=request.GET.get("search"),
+            genre=request.GET.get("genre"),
+            player_count_range=request.GET.get("player_count_range"),
+            difficulty_min=request.GET.get("difficulty_min"),
+            difficulty_max=request.GET.get("difficulty_max"),
+            play_time_min=request.GET.get("play_time_min"),
+            play_time_max=request.GET.get("play_time_max"),
+            availability=request.GET.get("availability"),
+            branch_id=request.GET.get("branch_id"),
+        )
         return JsonResponse({"games": games}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def suggest_similar_games(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    game_id = request.GET.get("game_id")
+    branch_id = request.GET.get("branch_id")
+    if not game_id or not branch_id:
+        return JsonResponse({"error": "game_id and branch_id are required"}, status=400)
+
+    try:
+        games = GameRepository.suggest_similar_games(game_id, branch_id)
+        return JsonResponse({"suggestions": games}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def rate_game(request):
+    if request.method not in ["POST", "PATCH"]:
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        import json
+
+        data = json.loads(request.body)
+        game_id = data.get("game_id")
+        user_id = data.get("user_id")
+        rating = data.get("rating")
+        comment = data.get("comment")
+
+        if None in [game_id, user_id, rating]:
+            return JsonResponse({"error": "game_id, user_id, and rating are required"}, status=400)
+
+        affected = GameRepository.upsert_rating(game_id, user_id, rating, comment)
+        return JsonResponse({"message": "Rating saved", "affected_rows": affected}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)

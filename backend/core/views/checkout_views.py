@@ -24,7 +24,7 @@ def list_incidents(request):
         return JsonResponse({"error": "Method not allowed"}, status=405)
 
     try:
-        incidents = CheckoutRepository.list_incidents()
+        incidents = CheckoutRepository.list_incidents(request.GET.get("session_id"))
         return JsonResponse({"incidents": incidents}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
@@ -56,12 +56,37 @@ def add_incident(request):
         copy_id = data.get("copy_id")
         description = data.get("description")
         fee = data.get("fee")
+        condition = data.get("condition")
 
         if not all([session_id, game_id, copy_id, description]) or fee is None:
             return JsonResponse({"error": "session_id, game_id, copy_id, description, fee are required"}, status=400)
 
         affected = CheckoutRepository.add_incident(session_id, game_id, copy_id, description, fee)
+        if condition is not None:
+            from core.repositories.reservation_repo import ReservationRepository
+
+            ReservationRepository.update_game_copy_state(game_id, copy_id, copy_condition=condition)
         return JsonResponse({"message": "Incident added", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def delete_incident(request):
+    if request.method != "DELETE":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        game_id = data.get("game_id")
+        copy_id = data.get("copy_id")
+
+        if None in [session_id, game_id, copy_id]:
+            return JsonResponse({"error": "session_id, game_id, and copy_id are required"}, status=400)
+
+        affected = CheckoutRepository.delete_incident(session_id, game_id, copy_id)
+        return JsonResponse({"message": "Incident deleted", "affected_rows": affected}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

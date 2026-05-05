@@ -23,7 +23,7 @@ from .reservation_views import (
 	update_session_status,
 )
 from .branch_views import list_branches
-from .game_views import list_games
+from .game_views import list_games, suggest_similar_games, rate_game
 from .customer_views import (
 	get_loyalty_profile,
 	list_tournaments,
@@ -36,6 +36,7 @@ from .checkout_views import (
 	list_incidents,
 	get_session_bill,
 	add_incident,
+	delete_incident,
 	update_session_fees,
 	calculate_session_bill,
 	apply_calculated_session_bill,

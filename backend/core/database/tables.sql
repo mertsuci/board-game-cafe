@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS BRANCH (
 CREATE TABLE IF NOT EXISTS TABLE_ENTITY (
     branch_id INT NOT NULL,
     table_id INT NOT NULL,
+    capacity INT NOT NULL DEFAULT 4,
     PRIMARY KEY (branch_id, table_id),
     FOREIGN KEY (branch_id) REFERENCES BRANCH(branch_id)
 ) ENGINE=InnoDB;

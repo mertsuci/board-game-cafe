@@ -50,10 +50,12 @@ class CheckoutRepository:
             INSERT INTO GAME_CREATE_INCIDENT (game_id, copy_id, session_id, description, fee)
             VALUES (%s, %s, %s, %s, %s)
         """
-        return execute_write(sql, [game_id, copy_id, session_id, description, fee])
+        affected = execute_write(sql, [game_id, copy_id, session_id, description, fee])
+        CheckoutRepository.sync_damage_fee(session_id)
+        return affected
 
     @staticmethod
-    def list_incidents():
+    def list_incidents(session_id=None):
         sql = """
             SELECT
                 i.game_id,
@@ -77,9 +79,23 @@ class CheckoutRepository:
              AND t.date = sb.date
             LEFT JOIN BRANCH b ON b.branch_id = t.branch_id
             LEFT JOIN STAFF st ON st.user_id = t.user_id
-            ORDER BY t.date DESC, t.start_hour DESC, i.session_id DESC
         """
-        return execute_read(sql)
+        params = []
+        if session_id:
+            sql += " WHERE i.session_id = %s"
+            params.append(session_id)
+        sql += " ORDER BY t.date DESC, t.start_hour DESC, i.session_id DESC"
+        return execute_read(sql, params)
+
+    @staticmethod
+    def delete_incident(session_id, game_id, copy_id):
+        sql = """
+            DELETE FROM GAME_CREATE_INCIDENT
+            WHERE session_id = %s AND game_id = %s AND copy_id = %s
+        """
+        affected = execute_write(sql, [session_id, game_id, copy_id])
+        CheckoutRepository.sync_damage_fee(session_id)
+        return affected
 
     @staticmethod
     def update_food_beverage_fee(session_id, food_beverage_fee):
@@ -90,6 +106,21 @@ class CheckoutRepository:
     def update_damage_fee(session_id, damage_fee):
         sql = "UPDATE SESSION SET damage_fee = %s WHERE session_id = %s"
         return execute_write(sql, [damage_fee, session_id])
+
+    @staticmethod
+    def sync_damage_fee(session_id):
+        sql = """
+            UPDATE SESSION s
+            LEFT JOIN (
+                SELECT session_id, COALESCE(SUM(fee), 0) AS total_damage_fee
+                FROM GAME_CREATE_INCIDENT
+                WHERE session_id = %s
+                GROUP BY session_id
+            ) incident_sum ON incident_sum.session_id = s.session_id
+            SET s.damage_fee = COALESCE(incident_sum.total_damage_fee, 0)
+            WHERE s.session_id = %s
+        """
+        return execute_write(sql, [session_id, session_id])
 
     @staticmethod
     def update_table_fee(session_id, table_fee):

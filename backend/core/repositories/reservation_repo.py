@@ -17,12 +17,41 @@ class ReservationRepository:
     @staticmethod
     def list_tables_by_branch(branch_id):
         sql = """
-            SELECT te.branch_id, te.table_id
+            SELECT te.branch_id, te.table_id, te.capacity
             FROM TABLE_ENTITY te
             WHERE te.branch_id = %s
             ORDER BY te.table_id
         """
         return execute_read(sql, [branch_id])
+
+    @staticmethod
+    def list_available_tables(branch_id, slot_date=None, start_hour=None, end_hour=None, party_size=None):
+        sql = """
+            SELECT te.branch_id, te.table_id, te.capacity
+            FROM TABLE_ENTITY te
+            WHERE te.branch_id = %s
+        """
+        params = [branch_id]
+
+        if party_size:
+            sql += " AND te.capacity >= %s"
+            params.append(party_size)
+
+        if slot_date and start_hour and end_hour:
+            sql += """
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM TIME_SLOT t
+                    WHERE t.branch_id = te.branch_id
+                      AND t.table_id = te.table_id
+                      AND t.date = %s
+                      AND NOT (t.end_hour <= %s OR t.start_hour >= %s)
+                )
+            """
+            params.extend([slot_date, start_hour, end_hour])
+
+        sql += " ORDER BY te.capacity, te.table_id"
+        return execute_read(sql, params)
 
     @staticmethod
     def list_valid_time_slots(slot_date=None):
@@ -70,6 +99,23 @@ class ReservationRepository:
         """
         rows = execute_read(sql, [customer_id, slot_date, start_hour, end_hour])
         return rows[0]["conflict_count"] > 0
+
+    @staticmethod
+    def count_active_reservations(customer_id):
+        sql = """
+            SELECT COUNT(*) AS reservation_count
+            FROM TIME_SLOT t
+            LEFT JOIN SESSION_BOOK_SLOT sb
+              ON sb.start_hour = t.start_hour
+             AND sb.end_hour = t.end_hour
+             AND sb.date = t.date
+            LEFT JOIN SESSION_STATUS ss ON ss.session_id = sb.session_id
+            WHERE t.user_id = %s
+              AND t.date >= CURDATE()
+              AND COALESCE(ss.status, 'booked') <> 'completed'
+        """
+        rows = execute_read(sql, [customer_id])
+        return rows[0]["reservation_count"] if rows else 0
 
     @staticmethod
     def create_session(table_fee=0.0, food_drink_fee=0.0, damage_fee=0.0):
@@ -258,6 +304,32 @@ class ReservationRepository:
         return execute_read(sql, [session_id])
 
     @staticmethod
+    def list_session_game_copies_for_user(session_id, user_id):
+        sql = """
+            SELECT
+                suc.session_id,
+                suc.game_id,
+                suc.copy_id,
+                gc.branch_id,
+                gc.`condition` AS `condition`,
+                gc.is_available,
+                g.name AS game_name,
+                gr.rating AS user_rating,
+                gr.comment AS user_comment
+            FROM SESSION_USE_COPY suc
+            JOIN GAME_COPY gc
+              ON gc.game_id = suc.game_id
+             AND gc.copy_id = suc.copy_id
+            JOIN GAME g ON g.game_id = suc.game_id
+            LEFT JOIN GAME_RATING gr
+              ON gr.game_id = suc.game_id
+             AND gr.user_id = %s
+            WHERE suc.session_id = %s
+            ORDER BY g.name, suc.copy_id
+        """
+        return execute_read(sql, [user_id, session_id])
+
+    @staticmethod
     def list_customer_reservations(customer_id):
         join_clause = """
             LEFT JOIN SESSION_BOOK_SLOT sb
@@ -375,6 +447,22 @@ class ReservationRepository:
         update_sql = "UPDATE GAME_COPY SET is_available = FALSE WHERE game_id = %s AND copy_id = %s"
         execute_write(update_sql, [game_id, copy_id])
         return affected_insert
+
+    @staticmethod
+    def attach_first_available_game_copy(session_id, branch_id, game_id):
+        copy_sql = """
+            SELECT gc.game_id, gc.copy_id
+            FROM GAME_COPY gc
+            WHERE gc.branch_id = %s
+              AND gc.game_id = %s
+              AND gc.is_available = TRUE
+            ORDER BY gc.copy_id
+            LIMIT 1
+        """
+        rows = execute_read(copy_sql, [branch_id, game_id])
+        if not rows:
+            return 0
+        return ReservationRepository.attach_game_copy_to_session(session_id, rows[0]["game_id"], rows[0]["copy_id"])
 
     @staticmethod
     def update_game_copy_state(game_id, copy_id, copy_condition=None, is_available=None):

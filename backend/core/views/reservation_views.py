@@ -16,7 +16,21 @@ def list_tables_by_branch(request):
         return JsonResponse({"error": "branch_id is required"}, status=400)
 
     try:
-        rows = ReservationRepository.list_tables_by_branch(branch_id)
+        slot_date = request.GET.get("date")
+        start_hour = request.GET.get("start_hour")
+        end_hour = request.GET.get("end_hour")
+        party_size = request.GET.get("party_size")
+
+        if slot_date and start_hour and end_hour:
+            rows = ReservationRepository.list_available_tables(
+                branch_id,
+                slot_date=slot_date,
+                start_hour=start_hour,
+                end_hour=end_hour,
+                party_size=int(party_size) if party_size else None,
+            )
+        else:
+            rows = ReservationRepository.list_tables_by_branch(branch_id)
         return JsonResponse({"tables": rows}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
@@ -97,6 +111,8 @@ def create_session_and_book_slot(request):
         table_fee = data.get("table_fee", 0)
         food_drink_fee = data.get("food_beverage_fee", data.get("food_drink_fee", 0))
         damage_fee = data.get("damage_fee", 0)
+        preferred_game_id = data.get("preferred_game_id")
+        suggested_game_id = data.get("suggested_game_id")
 
         if not all([customer_id, branch_id, table_id, slot_date, start_hour, end_hour]):
             return JsonResponse({"error": "customer_id, branch_id, table_id, date, start_hour, end_hour are required"}, status=400)
@@ -120,6 +136,39 @@ def create_session_and_book_slot(request):
         if customer_conflict:
             return JsonResponse({"error": "Customer already has a reservation in this time range"}, status=409)
 
+        active_reservation_count = ReservationRepository.count_active_reservations(customer_id)
+        if active_reservation_count >= 6:
+            return JsonResponse({"error": "Customer has reached the maximum of 6 active reservations"}, status=409)
+
+        available_tables = ReservationRepository.list_available_tables(
+            branch_id,
+            slot_date=slot_date,
+            start_hour=start_hour,
+            end_hour=end_hour,
+            party_size=number_of_people,
+        )
+        if not any(
+            int(row["table_id"]) == int(table_id)
+            for row in available_tables
+        ):
+            return JsonResponse({"error": "Selected table does not match availability or capacity requirements"}, status=409)
+
+        target_game_id = suggested_game_id or preferred_game_id
+        if target_game_id is not None:
+            available_copies = ReservationRepository.list_game_copies_by_branch(branch_id, only_available=True)
+            matching_copy = next((copy for copy in available_copies if int(copy["game_id"]) == int(target_game_id)), None)
+            if not matching_copy and preferred_game_id:
+                from core.repositories.game_repo import GameRepository
+
+                suggestions = GameRepository.suggest_similar_games(preferred_game_id, branch_id)
+                return JsonResponse(
+                    {
+                        "error": "Preferred game is not currently available in this branch",
+                        "suggestions": suggestions,
+                    },
+                    status=409,
+                )
+
         ReservationRepository.create_time_slot(
             start_hour=start_hour,
             end_hour=end_hour,
@@ -137,6 +186,9 @@ def create_session_and_book_slot(request):
         )
         ReservationRepository.book_session_slot(session_id, slot_date, start_hour, end_hour, branch_id, table_id)
         ReservationRepository.create_reservation(customer_id, session_id, number_of_people)
+
+        if target_game_id is not None:
+            ReservationRepository.attach_first_available_game_copy(session_id, branch_id, target_game_id)
 
         return JsonResponse({"message": "Session created and booked", "session_id": session_id}, status=201)
     except Exception as error:
@@ -200,7 +252,11 @@ def list_session_game_copies(request, session_id):
         return JsonResponse({"error": "Method not allowed"}, status=405)
 
     try:
-        rows = ReservationRepository.list_session_game_copies(session_id)
+        user_id = request.GET.get("user_id")
+        if user_id:
+            rows = ReservationRepository.list_session_game_copies_for_user(session_id, user_id)
+        else:
+            rows = ReservationRepository.list_session_game_copies(session_id)
         return JsonResponse({"game_copies": rows}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)

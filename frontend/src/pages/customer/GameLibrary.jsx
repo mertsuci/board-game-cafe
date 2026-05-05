@@ -7,12 +7,24 @@ const GameLibrary = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('name');
   const [games, setGames] = useState([]);
+  const [genreFilter, setGenreFilter] = useState('');
+  const [playerCountFilter, setPlayerCountFilter] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState('');
+  const [difficultyMax, setDifficultyMax] = useState('');
+  const [playTimeMax, setPlayTimeMax] = useState('');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     const loadGames = async () => {
       try {
-        const data = await apiRequest('/games/');
+        const params = new URLSearchParams();
+        if (searchTerm) params.set('search', searchTerm);
+        if (genreFilter) params.set('genre', genreFilter);
+        if (playerCountFilter) params.set('player_count_range', playerCountFilter);
+        if (availabilityFilter) params.set('availability', availabilityFilter);
+        if (difficultyMax) params.set('difficulty_max', difficultyMax);
+        if (playTimeMax) params.set('play_time_max', playTimeMax);
+        const data = await apiRequest(`/games/?${params.toString()}`);
         setGames(data.games || []);
       } catch (error) {
         setMessage(error.message);
@@ -20,11 +32,10 @@ const GameLibrary = () => {
     };
 
     loadGames();
-  }, []);
+  }, [searchTerm, genreFilter, playerCountFilter, availabilityFilter, difficultyMax, playTimeMax]);
 
   const filteredGames = useMemo(() => {
     return [...games]
-      .filter((game) => game.name.toLowerCase().includes(searchTerm.toLowerCase()))
       .sort((a, b) => {
         if (sortBy === 'rating') {
           return Number(b.avg_rating) - Number(a.avg_rating);
@@ -44,8 +55,8 @@ const GameLibrary = () => {
         <p className="mt-4 max-w-2xl text-slate-300">Sort by rating, inspect available copies, and quickly spot what fits your table.</p>
       </section>
 
-      <div className="glass-panel rounded-3xl p-5 flex flex-col sm:flex-row gap-4">
-        <div className="flex-1 relative">
+      <div className="glass-panel rounded-3xl p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="relative md:col-span-2">
           <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
           <input
             type="text"
@@ -64,6 +75,60 @@ const GameLibrary = () => {
           <option value="name">Sort by Name</option>
           <option value="rating">Sort by Rating</option>
           <option value="copies">Sort by Available Copies</option>
+        </select>
+
+        <select
+          value={genreFilter}
+          onChange={(e) => setGenreFilter(e.target.value)}
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+        >
+          <option value="">All Genres</option>
+          {[...new Set(games.map((game) => game.genre).filter(Boolean))].map((genre) => (
+            <option key={genre} value={genre}>{genre}</option>
+          ))}
+        </select>
+
+        <select
+          value={playerCountFilter}
+          onChange={(e) => setPlayerCountFilter(e.target.value)}
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+        >
+          <option value="">All Player Counts</option>
+          {[...new Set(games.map((game) => game.player_count_range).filter(Boolean))].map((range) => (
+            <option key={range} value={range}>{range}</option>
+          ))}
+        </select>
+
+        <select
+          value={availabilityFilter}
+          onChange={(e) => setAvailabilityFilter(e.target.value)}
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+        >
+          <option value="">All Availability</option>
+          <option value="available">Available Now</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+
+        <select
+          value={difficultyMax}
+          onChange={(e) => setDifficultyMax(e.target.value)}
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+        >
+          <option value="">Any Difficulty</option>
+          <option value="2">Light to Medium</option>
+          <option value="3">Up to Strategic</option>
+          <option value="5">Any Complexity</option>
+        </select>
+
+        <select
+          value={playTimeMax}
+          onChange={(e) => setPlayTimeMax(e.target.value)}
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
+        >
+          <option value="">Any Play Time</option>
+          <option value="45">45 min or less</option>
+          <option value="60">60 min or less</option>
+          <option value="90">90 min or less</option>
         </select>
       </div>
 
