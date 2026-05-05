@@ -16,7 +16,7 @@ import {
   Home
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import Dashboard from '../../pages/user/Dashboard';
+import Dashboard from '../../pages/customer/Dashboard';
 
 const Layout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);

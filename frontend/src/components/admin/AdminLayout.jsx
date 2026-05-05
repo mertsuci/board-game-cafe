@@ -13,7 +13,8 @@ import {
   Gamepad2,
   Users,
   DollarSign,
-  AlertCircle
+  AlertCircle,
+  UserCheck
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
@@ -30,6 +31,7 @@ const AdminLayout = ({ children }) => {
     { id: 'checkin-checkout', label: 'Check-In/Out', icon: BarChart3, path: '/admin/checkin-checkout' },
     { id: 'games', label: 'Game Management', icon: Gamepad2, path: '/admin/games' },
     { id: 'customers', label: 'Customers', icon: Users, path: '/admin/customers' },
+    { id: 'employees', label: 'Employees', icon: UserCheck, path: '/admin/employees' },
     { id: 'billing', label: 'Billing', icon: DollarSign, path: '/admin/billing' },
     { id: 'incidents', label: 'Incidents', icon: AlertCircle, path: '/admin/incidents' },
   ];

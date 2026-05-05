@@ -11,10 +11,18 @@ const Register = () => {
   });
 
   const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
   const validate = () => {
     let newErrors = {};
+    if (!formData.username) {
+      newErrors.username = "Username is required";
+    }
+    if (!formData.email) {
+      newErrors.email = "Email is required";
+    }
     if (formData.password !== formData.confirmPassword) {
       newErrors.confirm = "Passwords do not match!";
     }
@@ -27,7 +35,10 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setMessage("");
+    
     if (validate()) {
+      setIsLoading(true);
       try {
         const response = await fetch('http://localhost:8000/api/register/', {
           method: 'POST',
@@ -42,13 +53,15 @@ const Register = () => {
         const data = await response.json();
 
         if (response.ok) {
-          alert("Registration Successful! Please login.");
-          navigate('/login');
+          setMessage("Registration Successful! Redirecting to login...");
+          setTimeout(() => navigate('/login'), 2000);
         } else {
-          alert(data.error || "Registration failed");
+          setMessage(data.error || "Registration failed");
         }
       } catch (err) {
-        alert("Server connection error");
+        setMessage("Server connection error: " + err.message);
+      } finally {
+        setIsLoading(false);
       }
     }
   };
@@ -121,18 +134,41 @@ const Register = () => {
             {errors.confirm && <p className="text-red-400 text-[10px] ml-2">{errors.confirm}</p>}
           </div>
 
+          {/* Error/Success Messages */}
+          {message && (
+            <div className={`p-3 rounded-lg text-sm text-center ${
+              message.includes('Successful') 
+                ? 'bg-green-900/50 text-green-200 border border-green-700' 
+                : 'bg-red-900/50 text-red-200 border border-red-700'
+            }`}>
+              {message}
+            </div>
+          )}
+
           <button
             type="submit"
-            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl flex items-center justify-center space-x-2 transition-all mt-4"
+            disabled={isLoading}
+            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 rounded-xl flex items-center justify-center space-x-2 transition-all mt-4 disabled:opacity-70"
           >
-            <span>Register Now</span>
-            <ArrowRight size={20} />
+            {isLoading ? (
+              <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <>
+                <span>Register Now</span>
+                <ArrowRight size={20} />
+              </>
+            )}
           </button>
         </form>
 
         <p className="mt-6 text-center text-slate-400 text-sm">
           Already have an account?{' '}
-          <button className="text-emerald-400 font-medium hover:underline">Log In</button>
+          <button 
+            onClick={() => navigate('/login')}
+            className="text-emerald-400 font-medium hover:underline"
+          >
+            Log In
+          </button>
         </p>
       </div>
     </div>

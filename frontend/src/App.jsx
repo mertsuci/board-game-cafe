@@ -1,14 +1,20 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
-import UserDashboard from './pages/user/Dashboard';
-import TableReservation from './pages/user/TableReservation';
-import Menu from './pages/user/Menu';
-import GameLibrary from './pages/user/GameLibrary';
-import MyReservations from './pages/user/MyReservations';
-import Tournaments from './pages/user/Tournaments';
-import LoyaltyDashboard from './pages/user/LoyaltyDashboard';
-import Layout from './components/user/Layout';
+import AcceptInvitation from './pages/auth/AcceptInvitation';
+import UserDashboard from './pages/customer/Dashboard';
+import TableReservation from './pages/customer/TableReservation';
+import Menu from './pages/customer/Menu';
+import GameLibrary from './pages/customer/GameLibrary';
+import MyReservations from './pages/customer/MyReservations';
+import Tournaments from './pages/customer/Tournaments';
+import LoyaltyDashboard from './pages/customer/LoyaltyDashboard';
+import Layout from './components/customer/Layout';
+
+// Employee Components & Pages
+import EmployeeLayout from './components/employee/EmployeeLayout';
+import EmployeeDashboard from './pages/employee/Dashboard';
+import EmployeeNotifications from './pages/employee/Notifications';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/Dashboard';
@@ -18,6 +24,7 @@ import AdminGameManagement from './pages/admin/GameManagement';
 import AdminCustomerManagement from './pages/admin/CustomerManagement';
 import AdminIncidents from './pages/admin/Incidents';
 import AdminBilling from './pages/admin/Billing';
+import EmployeeManagement from './pages/admin/EmployeeManagement';
 
 function App() {
   return (
@@ -29,6 +36,7 @@ function App() {
         {/* Auth Routes - No Layout */}
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/accept-invitation" element={<AcceptInvitation />} />
         
         {/* Protected Routes - With Layout */}
         <Route 
@@ -119,6 +127,28 @@ function App() {
         <Route 
           path="/admin/billing" 
           element={<AdminBilling />} 
+        />
+        <Route 
+          path="/admin/employees" 
+          element={<EmployeeManagement />} 
+        />
+
+        {/* Employee Routes */}
+        <Route 
+          path="/employee/dashboard" 
+          element={
+            <EmployeeLayout>
+              <EmployeeDashboard />
+            </EmployeeLayout>
+          } 
+        />
+        <Route 
+          path="/employee/notifications" 
+          element={
+            <EmployeeLayout>
+              <EmployeeNotifications />
+            </EmployeeLayout>
+          } 
         />
       </Routes>
     </Router>
