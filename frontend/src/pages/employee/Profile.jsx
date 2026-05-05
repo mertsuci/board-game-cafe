@@ -1,35 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import { Mail, Phone, User, Briefcase, Clock } from 'lucide-react';
 
+import { apiRequest, getCurrentUser } from '../../lib/api';
+
 const EmployeeProfile = () => {
+  const currentUser = getCurrentUser();
   const [profile, setProfile] = useState(null);
   const [error, setError] = useState('');
 
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
-  const userId = user.id;
-
   useEffect(() => {
     const loadProfile = async () => {
-      if (!userId) {
+      if (!currentUser?.id) {
         setError('User not found');
         return;
       }
 
       try {
-        const response = await fetch(`http://localhost:8000/api/employees/${userId}/`);
-        const data = await response.json();
-        if (response.ok) {
-          setProfile(data.profile);
-        } else {
-          setError(data.error || 'Failed to load profile');
-        }
+        const data = await apiRequest(`/employees/${currentUser.id}/`);
+        setProfile(data.profile);
       } catch (err) {
-        setError(`Error: ${err.message}`);
+        setError(err.message);
       }
     };
 
     loadProfile();
-  }, [userId]);
+  }, [currentUser?.id]);
 
   if (error) {
     return (

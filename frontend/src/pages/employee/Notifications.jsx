@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { X, CheckCircle, AlertCircle, Info, Clock, Trash2 } from 'lucide-react';
 
-const EmployeeNotifications = () => {
-  const [notifications, setNotifications] = useState([]);
+import { apiRequest, getCurrentUser } from '../../lib/api';
 
-  const user = JSON.parse(localStorage.getItem('user') || '{}');
-  const userId = user.id;
+const EmployeeNotifications = () => {
+  const currentUser = getCurrentUser();
+  const [notifications, setNotifications] = useState([]);
 
   const formatTimestamp = (timestamp) => {
     if (!timestamp) return '';
@@ -24,15 +24,10 @@ const EmployeeNotifications = () => {
   });
 
   const loadNotifications = async () => {
-    if (!userId) return;
+    if (!currentUser?.id) return;
     try {
-      const response = await fetch(`http://localhost:8000/api/employees/notifications/?user_id=${userId}`);
-      const data = await response.json();
-      if (response.ok) {
-        setNotifications(data.notifications.map(normalizeNotification));
-      } else {
-        setNotifications([]);
-      }
+      const data = await apiRequest(`/employees/notifications/?user_id=${currentUser.id}`);
+      setNotifications(data.notifications.map(normalizeNotification));
     } catch (error) {
       setNotifications([]);
     }
@@ -40,21 +35,18 @@ const EmployeeNotifications = () => {
 
   useEffect(() => {
     loadNotifications();
-  }, [userId]);
+  }, [currentUser?.id]);
 
   const markAsRead = async (id) => {
     try {
-      const response = await fetch('http://localhost:8000/api/employees/notifications/read/', {
+      await apiRequest('/employees/notifications/read/', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notification_id: id }),
       });
 
-      if (response.ok) {
-        setNotifications(notifications.map(notif =>
-          notif.id === id ? { ...notif, read: true } : notif
-        ));
-      }
+      setNotifications(notifications.map(notif =>
+        notif.id === id ? { ...notif, read: true } : notif
+      ));
     } catch (error) {
       return;
     }
@@ -62,36 +54,30 @@ const EmployeeNotifications = () => {
 
   const deleteNotification = async (id) => {
     try {
-      const response = await fetch('http://localhost:8000/api/employees/notifications/delete/', {
+      await apiRequest('/employees/notifications/delete/', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ notification_id: id }),
       });
 
-      if (response.ok) {
-        setNotifications(notifications.filter(notif => notif.id !== id));
-      }
+      setNotifications(notifications.filter(notif => notif.id !== id));
     } catch (error) {
       return;
     }
   };
 
   const clearAll = async () => {
-    if (!userId) {
+    if (!currentUser?.id) {
       setNotifications([]);
       return;
     }
 
     try {
-      const response = await fetch('http://localhost:8000/api/employees/notifications/delete/', {
+      await apiRequest('/employees/notifications/delete/', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId }),
+        body: JSON.stringify({ user_id: currentUser.id }),
       });
 
-      if (response.ok) {
-        setNotifications([]);
-      }
+      setNotifications([]);
     } catch (error) {
       return;
     }
