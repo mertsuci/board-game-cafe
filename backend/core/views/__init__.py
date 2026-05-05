@@ -28,10 +28,21 @@ from .branch_views import list_branches
 from .game_views import list_games, suggest_similar_games, rate_game
 from .customer_views import (
 	get_loyalty_profile,
-	list_tournaments,
 	list_customers,
+	clear_customer_balance,
+)
+from .tournament_views import (
+	list_tournaments,
 	join_tournament,
 	leave_tournament,
+	admin_list_tournaments,
+	create_tournament,
+	close_registration,
+	list_tournament_matches,
+	record_match_result,
+	complete_tournament,
+	archive_tournament,
+	tournament_reports,
 )
 from .checkout_views import (
 	list_session_bills,
@@ -59,6 +70,7 @@ from .employee_views import (
 	list_employees,
 	list_employee_candidates,
 	get_employee_profile,
+	update_employee_profile,
 	add_employee_shift,
 	update_employee_shift,
 	delete_employee_shift,

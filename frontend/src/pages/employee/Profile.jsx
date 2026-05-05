@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Mail, Phone, User, Briefcase, Clock } from 'lucide-react';
 
 import { apiRequest, getCurrentUser } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const EmployeeProfile = () => {
   const currentUser = getCurrentUser();
   const [profile, setProfile] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [branchDraft, setBranchDraft] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -16,8 +19,13 @@ const EmployeeProfile = () => {
       }
 
       try {
-        const data = await apiRequest(`/employees/${currentUser.id}/`);
-        setProfile(data.profile);
+        const [profileData, branchData] = await Promise.all([
+          apiRequest(`/employees/${currentUser.id}/`),
+          apiRequest('/branches/'),
+        ]);
+        setProfile(profileData.profile);
+        setBranchDraft(profileData.profile?.branch_id == null ? '' : String(profileData.profile.branch_id));
+        setBranches(branchData.branches || []);
       } catch (err) {
         setError(err.message);
       }
@@ -45,6 +53,21 @@ const EmployeeProfile = () => {
   const registrationDate = profile.registration_date
     ? new Date(profile.registration_date).toLocaleDateString()
     : '---';
+
+  const saveProfile = async () => {
+    try {
+      const data = await apiRequest(`/employees/${currentUser.id}/profile/`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          branch_id: branchDraft === '' ? null : Number(branchDraft),
+        }),
+      });
+      setProfile(data.profile);
+      pushToast('Employee profile updated.', 'success');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -81,6 +104,27 @@ const EmployeeProfile = () => {
             <Clock size={18} className="text-slate-400" />
             <span>Joined: {registrationDate}</span>
           </div>
+        </div>
+      </div>
+
+      <div className="bg-slate-800 rounded-lg border border-slate-700 p-6">
+        <h3 className="text-lg font-semibold text-white mb-4">Edit Profile</h3>
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-4">
+          <select
+            value={branchDraft}
+            onChange={(e) => setBranchDraft(e.target.value)}
+            className="w-full rounded-lg border border-slate-600 bg-slate-700 px-4 py-2 text-white"
+          >
+            <option value="">No branch assigned</option>
+            {branches.map((branch) => (
+              <option key={branch.branch_id} value={branch.branch_id}>
+                {branch.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={saveProfile} className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500">
+            Save Branch
+          </button>
         </div>
       </div>
 

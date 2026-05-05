@@ -3,6 +3,23 @@ from core.database.db_manager import execute_read, execute_write
 
 class EmployeeRepository:
     @staticmethod
+    def _next_shift_id():
+        rows = execute_read("SELECT COALESCE(MAX(shift_id), 0) + 1 AS next_id FROM EMPLOYEE_SHIFT")
+        return rows[0]["next_id"] if rows else 1
+
+    @staticmethod
+    def _next_notification_id():
+        rows = execute_read("SELECT COALESCE(MAX(notification_id), 0) + 1 AS next_id FROM EMPLOYEE_NOTIFICATION")
+        return rows[0]["next_id"] if rows else 1
+
+    @staticmethod
+    def _branch_name(branch_id):
+        if not branch_id:
+            return "Unassigned"
+        rows = execute_read("SELECT name FROM BRANCH WHERE branch_id = %s", [branch_id])
+        return rows[0]["name"] if rows else f"Branch #{branch_id}"
+
+    @staticmethod
     def list_employees():
         sql = """
             SELECT
@@ -72,11 +89,60 @@ class EmployeeRepository:
 
     @staticmethod
     def add_employee_shift(user_id, day_of_week, start_time, end_time):
-        sql = """
+        shift_id = EmployeeRepository._next_shift_id()
+        affected = execute_write(
+            """
             INSERT INTO EMPLOYEE_SHIFT (shift_id, user_id, day_of_week, start_time, end_time)
-            VALUES ((SELECT COALESCE(MAX(shift_id), 0) + 1 FROM EMPLOYEE_SHIFT), %s, %s, %s, %s)
-        """
-        return execute_write(sql, [user_id, day_of_week, start_time, end_time])
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            [shift_id, user_id, day_of_week, start_time, end_time],
+        )
+        if affected:
+            EmployeeRepository.create_notification(
+                user_id,
+                "shift-assigned",
+                "New Shift Assigned",
+                f"You were assigned a shift on {day_of_week} from {start_time} to {end_time}.",
+                "medium",
+            )
+        return affected
+
+    @staticmethod
+    def update_employee_profile(user_id, branch_id=None, phone=None):
+        current_profile = EmployeeRepository.get_employee_profile(user_id)
+        if not current_profile:
+            return 0
+        updates = []
+        params = []
+        if branch_id is not None:
+            updates.append("branch_id = %s")
+            params.append(branch_id)
+        if phone is not None:
+            updates.append("phone = %s")
+            params.append(phone)
+        if not updates:
+            return 0
+        params.append(user_id)
+        affected = execute_write(f"UPDATE STAFF SET {', '.join(updates)} WHERE user_id = %s", params)
+        if not affected:
+            return affected
+
+        change_messages = []
+        if branch_id is not None and str(current_profile.get("branch_id") or "") != str(branch_id or ""):
+            old_branch = EmployeeRepository._branch_name(current_profile.get("branch_id"))
+            new_branch = EmployeeRepository._branch_name(branch_id)
+            change_messages.append(f"Branch updated from {old_branch} to {new_branch}.")
+        if phone is not None and (current_profile.get("phone") or "") != phone:
+            change_messages.append(f"Phone updated to {phone or 'not provided'}.")
+        if change_messages:
+            EmployeeRepository.create_notification(
+                user_id,
+                "profile-update",
+                "Profile Updated",
+                " ".join(change_messages),
+                "low",
+            )
+        return affected
 
     @staticmethod
     def update_employee_shift(shift_id, day_of_week, start_time, end_time):
@@ -117,7 +183,9 @@ class EmployeeRepository:
 
     @staticmethod
     def create_notification(user_id, notification_type, title, message, priority):
-        sql = """
+        notification_id = EmployeeRepository._next_notification_id()
+        return execute_write(
+            """
             INSERT INTO EMPLOYEE_NOTIFICATION (
                 notification_id,
                 user_id,
@@ -127,17 +195,10 @@ class EmployeeRepository:
                 priority,
                 is_read
             )
-            VALUES (
-                (SELECT COALESCE(MAX(notification_id), 0) + 1 FROM EMPLOYEE_NOTIFICATION),
-                %s,
-                %s,
-                %s,
-                %s,
-                %s,
-                FALSE
-            )
-        """
-        return execute_write(sql, [user_id, notification_type, title, message, priority])
+            VALUES (%s, %s, %s, %s, %s, %s, FALSE)
+            """,
+            [notification_id, user_id, notification_type, title, message, priority],
+        )
 
     @staticmethod
     def mark_notification_read(notification_id):

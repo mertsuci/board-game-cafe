@@ -49,6 +49,24 @@ def get_employee_profile(request, user_id):
 
 
 @csrf_exempt
+def update_employee_profile(request, user_id):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        branch_id = data.get("branch_id")
+        phone = data.get("phone")
+        affected = EmployeeRepository.update_employee_profile(user_id, branch_id=branch_id, phone=phone)
+        profile = EmployeeRepository.get_employee_profile(user_id)
+        if profile:
+            profile["shifts"] = EmployeeRepository.list_employee_shifts(user_id)
+        return JsonResponse({"message": "Employee profile updated", "affected_rows": affected, "profile": profile}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def add_employee_shift(request):
     if request.method != "POST":
         return JsonResponse({"error": "Method not allowed"}, status=405)

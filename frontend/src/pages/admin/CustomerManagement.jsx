@@ -3,6 +3,7 @@ import { Search, User, DollarSign, AlertCircle } from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const CustomerManagement = () => {
   const [customers, setCustomers] = useState([]);
@@ -11,22 +12,35 @@ const CustomerManagement = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [message, setMessage] = useState('');
+
+  const loadCustomers = async () => {
+    try {
+      const data = await apiRequest('/admin/customers/');
+      setCustomers(data.customers || []);
+      setTierDistribution(data.tier_distribution || []);
+      setTopCustomers(data.top_customers || []);
+    } catch (error) {
+      pushToast(error.message, 'error');
+    }
+  };
 
   useEffect(() => {
-    const loadCustomers = async () => {
-      try {
-        const data = await apiRequest('/admin/customers/');
-        setCustomers(data.customers || []);
-        setTierDistribution(data.tier_distribution || []);
-        setTopCustomers(data.top_customers || []);
-      } catch (error) {
-        setMessage(error.message);
-      }
-    };
-
     loadCustomers();
   }, []);
+
+  const clearBalance = async (customer) => {
+    try {
+      await apiRequest('/admin/customers/clear-balance/', {
+        method: 'PATCH',
+        body: JSON.stringify({ user_id: customer.user_id }),
+      });
+      pushToast(`${customer.full_name}'s balance was cleared.`, 'success');
+      await loadCustomers();
+      setSelectedCustomer(null);
+    } catch (error) {
+      pushToast(error.message, 'error');
+    }
+  };
 
   const filteredCustomers = useMemo(() => {
     return customers.filter((customer) => {
@@ -81,12 +95,6 @@ const CustomerManagement = () => {
             <option value="inactive">Inactive</option>
           </select>
         </div>
-
-        {message ? (
-          <div className="glass-panel rounded-2xl px-4 py-3 text-sm text-slate-200">
-            {message}
-          </div>
-        ) : null}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="glass-panel rounded-3xl p-6">
@@ -233,6 +241,12 @@ const CustomerManagement = () => {
                 <DollarSign size={16} className="text-emerald-400" />
                 {selectedCustomer.loyality_point} points
               </p>
+              <button
+                onClick={() => clearBalance(selectedCustomer)}
+                className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500"
+              >
+                Clear Customer Debt
+              </button>
             </div>
           </div>
         ) : null}

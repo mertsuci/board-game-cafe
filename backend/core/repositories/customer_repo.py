@@ -252,15 +252,35 @@ class CustomerRepository:
             ) res ON res.user_id = c.user_id
             LEFT JOIN (
                 SELECT
-                    t.user_id,
-                    SUM(se.table_fee + se.food_beverage_fee + se.damage_fee) AS total_spent
-                FROM TIME_SLOT t
-                LEFT JOIN SESSION_BOOK_SLOT sb
-                  ON sb.start_hour = t.start_hour
-                 AND sb.end_hour = t.end_hour
-                 AND sb.date = t.date
-                LEFT JOIN SESSION se ON se.session_id = sb.session_id
-                GROUP BY t.user_id
+                    totals.user_id,
+                    SUM(totals.amount) AS total_spent
+                FROM (
+                    SELECT
+                        t.user_id,
+                        COALESCE(se.table_fee, 0) + COALESCE(se.food_beverage_fee, 0) + COALESCE(se.damage_fee, 0) AS amount
+                    FROM TIME_SLOT t
+                    LEFT JOIN SESSION_BOOK_SLOT sb
+                      ON sb.start_hour = t.start_hour
+                     AND sb.end_hour = t.end_hour
+                     AND sb.date = t.date
+                    LEFT JOIN SESSION se ON se.session_id = sb.session_id
+
+                    UNION ALL
+
+                    SELECT
+                        oe.user_id,
+                        COALESCE(oe.total_price, 0) AS amount
+                    FROM ORDER_ENTITY oe
+
+                    UNION ALL
+
+                    SELECT
+                        tr.user_id,
+                        COALESCE(tr.paid_fee, 0) AS amount
+                    FROM TOURNAMENT_REGISTRATION tr
+                    WHERE tr.payment_status = 'completed'
+                ) totals
+                GROUP BY totals.user_id
             ) spend ON spend.user_id = c.user_id
             LEFT JOIN (
                 SELECT
@@ -304,6 +324,34 @@ class CustomerRepository:
             ORDER BY s.full_name
         """
         return execute_read(sql)
+
+    @staticmethod
+    def clear_customer_balance(user_id):
+        execute_write(
+            """
+            UPDATE SESSION se
+            JOIN SESSION_BOOK_SLOT sb ON sb.session_id = se.session_id
+            JOIN TIME_SLOT t
+              ON t.start_hour = sb.start_hour
+             AND t.end_hour = sb.end_hour
+             AND t.date = sb.date
+            SET se.table_fee = 0,
+                se.food_beverage_fee = 0,
+                se.damage_fee = 0
+            WHERE t.user_id = %s
+            """,
+            [user_id],
+        )
+        execute_write("UPDATE ORDER_ENTITY SET total_price = 0 WHERE user_id = %s", [user_id])
+        execute_write(
+            """
+            UPDATE TOURNAMENT_REGISTRATION
+            SET paid_fee = 0
+            WHERE user_id = %s
+            """,
+            [user_id],
+        )
+        return 1
 
     @staticmethod
     def get_customer_tier_distribution():

@@ -81,6 +81,7 @@ def _should_ignore_statement_error(error):
 def _seed_default_data(cursor):
     _ensure_table_entity_capacity(cursor)
     _ensure_session_use_copy_history(cursor)
+    _ensure_tournament_extensions(cursor)
 
     cursor.execute("SELECT COUNT(*) FROM BRANCH")
     branch_count = cursor.fetchone()[0]
@@ -187,6 +188,67 @@ def _seed_default_data(cursor):
                 (5, "Brownie", 90.00, "Chocolate brownie slice.", True),
             ],
         )
+        cursor.executemany(
+            "INSERT INTO BEVERAGE (item_id, temperature, size) VALUES (%s, %s, %s)",
+            [
+                (1, "hot", "medium"),
+                (2, "cold", "large"),
+            ],
+        )
+        cursor.executemany(
+            "INSERT INTO FOOD (item_id, category, is_vegan) VALUES (%s, %s, %s)",
+            [
+                (3, "main", False),
+                (4, "main", True),
+                (5, "dessert", False),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT")
+    tournament_count = cursor.fetchone()[0]
+    if tournament_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT (
+                tournament_id,
+                title,
+                format,
+                max_participant,
+                start_date,
+                end_date,
+                start_time,
+                end_time,
+                entry_fee,
+                open_to_registration,
+                branch_id,
+                game_id,
+                prize_summary,
+                required_tier_id,
+                status,
+                created_by
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (1, "Catan Championship", "single_elimination", 16, "2026-05-20", "2026-05-21", "18:00:00", "21:00:00", 150.00, True, 1, 1, "Trophy + 500 TL cafe credit", 1, "open", None),
+                (2, "Azul Quick Cup", "round_robin", 8, "2026-05-25", "2026-05-26", "17:00:00", "20:00:00", 100.00, True, 2, 3, "Medals + merch bundle", 1, "open", None),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT_REGISTRATION")
+    registration_count = cursor.fetchone()[0]
+    if registration_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT_REGISTRATION (
+                registration_id, tournament_id, user_id, payment_status, paid_fee, registration_status
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (1, 1, 2, "completed", 150.00, "registered"),
+            ],
+        )
 
 
 def _ensure_table_entity_capacity(cursor):
@@ -202,13 +264,6 @@ def _ensure_table_entity_capacity(cursor):
     has_capacity = cursor.fetchone()[0] > 0
     if not has_capacity:
         cursor.execute("ALTER TABLE TABLE_ENTITY ADD COLUMN capacity INT NOT NULL DEFAULT 4")
-        cursor.executemany(
-            "INSERT INTO BEVERAGE (item_id, temperature, size) VALUES (%s, %s, %s)",
-            [
-                (1, "hot", "medium"),
-                (2, "cold", "large"),
-            ],
-        )
 
 
 def _ensure_session_use_copy_history(cursor):
@@ -252,35 +307,88 @@ def _ensure_session_use_copy_history(cursor):
     has_released_at = cursor.fetchone()[0] > 0
     if not has_released_at:
         cursor.execute("ALTER TABLE SESSION_USE_COPY ADD COLUMN released_at TIMESTAMP NULL DEFAULT NULL")
-        cursor.executemany(
-            "INSERT INTO FOOD (item_id, category, is_vegan) VALUES (%s, %s, %s)",
-            [
-                (3, "main", False),
-                (4, "main", True),
-                (5, "dessert", False),
-            ],
-        )
 
-    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT")
-    tournament_count = cursor.fetchone()[0]
-    if tournament_count == 0:
-        cursor.executemany(
+
+def _ensure_tournament_extensions(cursor):
+    tournament_columns = {
+        "start_time": "ALTER TABLE TOURNAMENT ADD COLUMN start_time TIME DEFAULT '18:00:00'",
+        "end_time": "ALTER TABLE TOURNAMENT ADD COLUMN end_time TIME DEFAULT '21:00:00'",
+        "game_id": "ALTER TABLE TOURNAMENT ADD COLUMN game_id INT NULL",
+        "prize_summary": "ALTER TABLE TOURNAMENT ADD COLUMN prize_summary VARCHAR(255) NULL",
+        "required_tier_id": "ALTER TABLE TOURNAMENT ADD COLUMN required_tier_id INT NULL",
+        "status": "ALTER TABLE TOURNAMENT ADD COLUMN status VARCHAR(30) DEFAULT 'open'",
+        "created_by": "ALTER TABLE TOURNAMENT ADD COLUMN created_by INT NULL",
+    }
+    for column_name, alter_sql in tournament_columns.items():
+        cursor.execute(
             """
-            INSERT INTO TOURNAMENT (
-                tournament_id,
-                title,
-                format,
-                max_participant,
-                start_date,
-                end_date,
-                entry_fee,
-                open_to_registration,
-                branch_id
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            SELECT COUNT(*)
+            FROM information_schema.columns
+            WHERE table_schema = DATABASE()
+              AND table_name = 'TOURNAMENT'
+              AND column_name = %s
             """,
-            [
-                (1, "Catan Championship", "Swiss", 16, "2026-05-20", "2026-05-21", 150.00, True, 1),
-                (2, "Azul Quick Cup", "Knockout", 8, "2026-05-25", "2026-05-26", 100.00, True, 2),
-            ],
+            [column_name],
         )
+        if cursor.fetchone()[0] == 0:
+            cursor.execute(alter_sql)
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS TOURNAMENT_REGISTRATION (
+            registration_id INT PRIMARY KEY,
+            tournament_id INT NOT NULL,
+            user_id INT NOT NULL,
+            registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            payment_status VARCHAR(30) DEFAULT 'pending',
+            paid_fee DECIMAL(10, 2) DEFAULT 0,
+            registration_status VARCHAR(30) DEFAULT 'registered',
+            UNIQUE KEY uniq_tournament_registration (tournament_id, user_id),
+            FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES CUSTOMER(user_id) ON DELETE CASCADE
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS TOURNAMENT_STANDING (
+            tournament_id INT NOT NULL,
+            user_id INT NOT NULL,
+            wins INT DEFAULT 0,
+            losses INT DEFAULT 0,
+            points INT DEFAULT 0,
+            rank_position INT NULL,
+            prize_awarded VARCHAR(255),
+            PRIMARY KEY (tournament_id, user_id),
+            FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES CUSTOMER(user_id) ON DELETE CASCADE
+        )
+        """
+    )
+    match_columns = {
+        "player_two_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN player_two_id INT NULL",
+        "winner_user_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN winner_user_id INT NULL",
+        "score": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN score VARCHAR(100) NULL",
+        "branch_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN branch_id INT NULL",
+        "table_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN table_id INT NULL",
+        "scheduled_date": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN scheduled_date DATE NULL",
+        "start_time": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN start_time TIME NULL",
+        "end_time": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN end_time TIME NULL",
+        "seed_order": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN seed_order INT NULL",
+        "is_bye": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN is_bye BOOLEAN DEFAULT FALSE",
+        "source_match_one_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN source_match_one_id INT NULL",
+        "source_match_two_id": "ALTER TABLE TOURNAMENT_MATCH ADD COLUMN source_match_two_id INT NULL",
+    }
+    for column_name, alter_sql in match_columns.items():
+        cursor.execute(
+            """
+            SELECT COUNT(*)
+            FROM information_schema.columns
+            WHERE table_schema = DATABASE()
+              AND table_name = 'TOURNAMENT_MATCH'
+              AND column_name = %s
+            """,
+            [column_name],
+        )
+        if cursor.fetchone()[0] == 0:
+            cursor.execute(alter_sql)

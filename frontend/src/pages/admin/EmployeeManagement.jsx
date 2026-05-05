@@ -2,6 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, Mail, Clock, AlertCircle, CheckCircle, Search, Filter, ArrowRight } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
+
+const SHIFT_START_OPTIONS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'];
+const SHIFT_END_OPTIONS = ['15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
 
 const EmployeeManagement = () => {
   const [employees, setEmployees] = useState([]);
@@ -10,10 +14,11 @@ const EmployeeManagement = () => {
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState('view'); // 'view', 'shift', 'hire', 'add', 'add_existing', 'add_new'
-  const [message, setMessage] = useState('');
+  const [invitationResult, setInvitationResult] = useState(null);
   const [formData, setFormData] = useState({
     newShiftDay: '',
-    newShiftTime: '',
+    newShiftStart: '',
+    newShiftEnd: '',
     hiringMessage: '',
     inviteEmail: '',
     inviteRole: 'employee',
@@ -33,26 +38,6 @@ const EmployeeManagement = () => {
   const formatTimeRange = (startTime, endTime) => {
     if (!startTime || !endTime) return '';
     return `${formatTime(startTime)} - ${formatTime(endTime)}`;
-  };
-
-  const parseTimeTo24 = (value) => {
-    const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-    if (!match) return null;
-    let hour = parseInt(match[1], 10);
-    const minute = match[2];
-    const suffix = match[3].toUpperCase();
-    if (suffix === 'AM' && hour === 12) hour = 0;
-    if (suffix === 'PM' && hour !== 12) hour += 12;
-    return `${String(hour).padStart(2, '0')}:${minute}`;
-  };
-
-  const parseTimeRange = (value) => {
-    const parts = value.split('-');
-    if (parts.length !== 2) return null;
-    const startTime = parseTimeTo24(parts[0]);
-    const endTime = parseTimeTo24(parts[1]);
-    if (!startTime || !endTime) return null;
-    return { startTime, endTime };
   };
 
   const normalizeEmployee = (employee) => {
@@ -85,7 +70,7 @@ const EmployeeManagement = () => {
       const data = await apiRequest('/employees/');
       setEmployees((data.employees || []).map(normalizeEmployee));
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
@@ -94,7 +79,7 @@ const EmployeeManagement = () => {
       const data = await apiRequest('/employees/candidates/');
       setAvailableUsers((data.candidates || []).map(normalizeCandidate));
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
@@ -106,13 +91,15 @@ const EmployeeManagement = () => {
     setSelectedEmployee(employee);
     setModalMode('shift');
     setShowModal(true);
-    setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '' });
+    setInvitationResult(null);
+    setFormData({ newShiftDay: '', newShiftStart: '', newShiftEnd: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
   };
 
   const handleSendHiringEmail = (employee) => {
     setSelectedEmployee(employee);
     setModalMode('hire');
     setShowModal(true);
+    setInvitationResult(null);
     setFormData({
       ...formData,
       hiringMessage: `Hi ${employee.name},\n\nPlease check your latest admin update and assigned shifts.`,
@@ -120,14 +107,12 @@ const EmployeeManagement = () => {
   };
 
   const handleAddShift = async () => {
-    if (!formData.newShiftDay || !formData.newShiftTime || !selectedEmployee) {
-      setMessage('Please provide day and time for the shift.');
+    if (!formData.newShiftDay || !formData.newShiftStart || !formData.newShiftEnd || !selectedEmployee) {
+      pushToast('Please provide day and time for the shift.', 'error');
       return;
     }
-
-    const parsed = parseTimeRange(formData.newShiftTime);
-    if (!parsed) {
-      setMessage('Use time format like 10:00 AM - 6:00 PM.');
+    if (formData.newShiftStart >= formData.newShiftEnd) {
+      pushToast('Shift end time must be later than start time.', 'error');
       return;
     }
 
@@ -137,8 +122,8 @@ const EmployeeManagement = () => {
         body: JSON.stringify({
           user_id: selectedEmployee.id,
           day_of_week: formData.newShiftDay,
-          start_time: parsed.startTime,
-          end_time: parsed.endTime,
+          start_time: `${formData.newShiftStart}:00`,
+          end_time: `${formData.newShiftEnd}:00`,
         }),
       });
       const updatedShifts = (data.shifts || []).map((shift) => ({
@@ -154,10 +139,10 @@ const EmployeeManagement = () => {
       );
       setEmployees(updatedEmployees);
       setSelectedEmployee(updatedEmployees.find(emp => emp.id === selectedEmployee.id));
-      setFormData({ ...formData, newShiftDay: '', newShiftTime: '' });
-      setMessage('Shift added successfully.');
+      setFormData({ ...formData, newShiftDay: '', newShiftStart: '', newShiftEnd: '' });
+      pushToast('Shift added successfully.', 'success');
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
@@ -166,7 +151,7 @@ const EmployeeManagement = () => {
 
     const shift = selectedEmployee.shifts[shiftIndex];
     if (!shift?.id) {
-      setMessage('Shift id missing.');
+      pushToast('Shift id missing.', 'error');
       return;
     }
 
@@ -182,15 +167,15 @@ const EmployeeManagement = () => {
       );
       setEmployees(updatedEmployees);
       setSelectedEmployee(updatedEmployees.find(emp => emp.id === selectedEmployee.id));
-      setMessage('Shift removed successfully.');
+      pushToast('Shift removed successfully.', 'success');
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
   const handleSendEmail = async () => {
     if (!selectedEmployee || !formData.hiringMessage.trim()) {
-      setMessage('Notification message cannot be empty.');
+      pushToast('Notification message cannot be empty.', 'error');
       return;
     }
 
@@ -206,9 +191,9 @@ const EmployeeManagement = () => {
         }),
       });
       setShowModal(false);
-      setMessage(`Admin notice sent to ${selectedEmployee.email}.`);
+      pushToast(`Admin notice sent to ${selectedEmployee.email}.`, 'success');
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
@@ -223,16 +208,17 @@ const EmployeeManagement = () => {
         body: JSON.stringify({ user_id: id }),
       });
       setEmployees(employees.filter(emp => emp.id !== id));
-      setMessage('Employee role removed successfully.');
+      pushToast('Employee role removed successfully.', 'success');
     } catch (error) {
-      setMessage(error.message);
+      pushToast(error.message, 'error');
     }
   };
 
   const handleAddEmployeeClick = () => {
     setModalMode('add');
     setShowModal(true);
-    setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
+    setInvitationResult(null);
+    setFormData({ newShiftDay: '', newShiftStart: '', newShiftEnd: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
     loadCandidates();
   };
 
@@ -253,18 +239,18 @@ const EmployeeManagement = () => {
           role: 'employee',
         }),
       });
-      setMessage(`${selectedEmployee.name} is now an employee.`);
+      pushToast(`${selectedEmployee.name} is now an employee.`, 'success');
       await loadEmployees();
       await loadCandidates();
       setShowModal(false);
     } catch (err) {
-      setMessage(err.message);
+      pushToast(err.message, 'error');
     }
   };
 
   const handleSendInvitation = async () => {
     if (!formData.inviteEmail) {
-      setMessage('Please enter an email address.');
+      pushToast('Please enter an email address.', 'error');
       return;
     }
 
@@ -276,11 +262,15 @@ const EmployeeManagement = () => {
           role: formData.inviteRole,
         }),
       });
-      setMessage(`Invitation created for ${formData.inviteEmail}. Link: ${data.invitation_link}`);
-      setShowModal(false);
-      setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
+      setInvitationResult(data);
+      pushToast(
+        data.email_sent
+          ? `Invitation email sent to ${formData.inviteEmail}.`
+          : `Invitation created for ${formData.inviteEmail}. Share the generated link below.`,
+        'success',
+      );
     } catch (err) {
-      setMessage(err.message);
+      pushToast(err.message, 'error');
     }
   };
 
@@ -305,12 +295,6 @@ const EmployeeManagement = () => {
             <span>Add Employee</span>
           </button>
         </div>
-
-        {message ? (
-          <div className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-200">
-            {message}
-          </div>
-        ) : null}
 
         {/* Search and Filter */}
         <div className="flex items-center space-x-4">
@@ -500,6 +484,24 @@ const EmployeeManagement = () => {
                     <p className="text-sm text-slate-400">
                       An invitation link will be sent to this email address. They can accept it to create their account.
                     </p>
+                    {invitationResult?.invitation_link ? (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm">
+                        <p className="font-medium text-emerald-200">
+                          {invitationResult.email_sent ? 'Invitation email sent.' : invitationResult.email_message}
+                        </p>
+                        <p className="mt-2 break-all text-slate-200">{invitationResult.invitation_link}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(invitationResult.invitation_link);
+                            pushToast('Invitation link copied.', 'success');
+                          }}
+                          className="mt-3 rounded-lg bg-slate-700 px-3 py-2 text-white hover:bg-slate-600"
+                        >
+                          Copy Invitation Link
+                        </button>
+                      </div>
+                    ) : null}
                     <button
                       onClick={handleSendInvitation}
                       className="w-full px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors font-medium"
@@ -561,13 +563,24 @@ const EmployeeManagement = () => {
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-slate-300 mb-2">Time</label>
-                          <input
-                            type="text"
-                            placeholder="e.g., 10:00 AM - 6:00 PM"
-                            value={formData.newShiftTime}
-                            onChange={(e) => setFormData({ ...formData, newShiftTime: e.target.value })}
-                            className="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          />
+                          <div className="grid grid-cols-2 gap-3">
+                            <select
+                              value={formData.newShiftStart}
+                              onChange={(e) => setFormData({ ...formData, newShiftStart: e.target.value })}
+                              className="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                              <option value="">Start</option>
+                              {SHIFT_START_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}
+                            </select>
+                            <select
+                              value={formData.newShiftEnd}
+                              onChange={(e) => setFormData({ ...formData, newShiftEnd: e.target.value })}
+                              className="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                              <option value="">End</option>
+                              {SHIFT_END_OPTIONS.map((time) => <option key={time} value={time}>{time}</option>)}
+                            </select>
+                          </div>
                         </div>
                         <button
                           onClick={handleAddShift}

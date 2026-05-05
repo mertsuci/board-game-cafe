@@ -14,7 +14,8 @@ import {
   Users,
   DollarSign,
   AlertCircle,
-  UserCheck
+  UserCheck,
+  Trophy
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { applyTheme, getStoredTheme } from '../../lib/theme';
@@ -32,6 +33,7 @@ const AdminLayout = ({ children }) => {
     { id: 'reservations', label: 'Reservations', icon: Calendar, path: '/admin/reservations' },
     { id: 'checkin-checkout', label: 'Check-In/Out', icon: BarChart3, path: '/admin/checkin-checkout' },
     { id: 'games', label: 'Game Management', icon: Gamepad2, path: '/admin/games' },
+    { id: 'tournaments', label: 'Tournaments', icon: Trophy, path: '/admin/tournaments' },
     { id: 'customers', label: 'Customers', icon: Users, path: '/admin/customers' },
     { id: 'employees', label: 'Employees', icon: UserCheck, path: '/admin/employees' },
     { id: 'billing', label: 'Billing', icon: DollarSign, path: '/admin/billing' },

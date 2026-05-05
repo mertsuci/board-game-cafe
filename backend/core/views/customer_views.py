@@ -26,6 +26,22 @@ def list_customers(request):
 
 
 @csrf_exempt
+def clear_customer_balance(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        user_id = data.get("user_id")
+        if not user_id:
+            return JsonResponse({"error": "user_id is required"}, status=400)
+        CustomerRepository.clear_customer_balance(user_id)
+        return JsonResponse({"message": "Customer balance cleared"}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def get_loyalty_profile(request, user_id):
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)

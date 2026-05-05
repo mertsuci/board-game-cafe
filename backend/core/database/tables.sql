@@ -169,24 +169,62 @@ CREATE TABLE IF NOT EXISTS TOURNAMENT (
     max_participant INT NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
+    start_time TIME DEFAULT '18:00:00',
+    end_time TIME DEFAULT '21:00:00',
     entry_fee DECIMAL(10, 2) DEFAULT 0,
     open_to_registration BOOLEAN DEFAULT TRUE,
     branch_id INT NOT NULL,
-    FOREIGN KEY (branch_id) REFERENCES BRANCH(branch_id)
+    game_id INT NULL,
+    prize_summary VARCHAR(255),
+    required_tier_id INT NULL,
+    status VARCHAR(30) DEFAULT 'open',
+    created_by INT NULL,
+    FOREIGN KEY (branch_id) REFERENCES BRANCH(branch_id),
+    FOREIGN KEY (game_id) REFERENCES GAME(game_id) ON DELETE SET NULL,
+    FOREIGN KEY (required_tier_id) REFERENCES LOYALITY_TIER(tier_id) ON DELETE SET NULL,
+    FOREIGN KEY (created_by) REFERENCES OWNER(user_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS TOURNAMENT_REGISTRATION (
+    registration_id INT PRIMARY KEY,
+    tournament_id INT NOT NULL,
+    user_id INT NOT NULL,
+    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    payment_status VARCHAR(30) DEFAULT 'pending',
+    paid_fee DECIMAL(10, 2) DEFAULT 0,
+    registration_status VARCHAR(30) DEFAULT 'registered',
+    UNIQUE KEY uniq_tournament_registration (tournament_id, user_id),
+    FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES CUSTOMER(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS TOURNAMENT_MATCH (
     tournament_id INT NOT NULL,
     match_id INT NOT NULL,
     user_id INT,
+    player_two_id INT,
+    winner_user_id INT,
+    score VARCHAR(100),
     status VARCHAR(50),
     round_number INT,
     is_tie BOOLEAN DEFAULT FALSE,
     next_match_id INT,
+    branch_id INT NULL,
+    table_id INT NULL,
+    scheduled_date DATE NULL,
+    start_time TIME NULL,
+    end_time TIME NULL,
+    seed_order INT NULL,
+    is_bye BOOLEAN DEFAULT FALSE,
+    source_match_one_id INT NULL,
+    source_match_two_id INT NULL,
     PRIMARY KEY (tournament_id, match_id),
     UNIQUE KEY uniq_tournament_match_alt (match_id, tournament_id),
     FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES CUSTOMER(user_id) ON DELETE SET NULL,
+    FOREIGN KEY (player_two_id) REFERENCES CUSTOMER(user_id) ON DELETE SET NULL,
+    FOREIGN KEY (winner_user_id) REFERENCES CUSTOMER(user_id) ON DELETE SET NULL,
+    FOREIGN KEY (branch_id, table_id) REFERENCES TABLE_ENTITY(branch_id, table_id) ON DELETE SET NULL,
     FOREIGN KEY (tournament_id, next_match_id) REFERENCES TOURNAMENT_MATCH(tournament_id, match_id)
 ) ENGINE=InnoDB;
 
@@ -197,6 +235,19 @@ CREATE TABLE IF NOT EXISTS TOURNAMENT_RESULT (
     loyality_point INT DEFAULT 0,
     PRIMARY KEY (tournament_id, result_id),
     FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS TOURNAMENT_STANDING (
+    tournament_id INT NOT NULL,
+    user_id INT NOT NULL,
+    wins INT DEFAULT 0,
+    losses INT DEFAULT 0,
+    points INT DEFAULT 0,
+    rank_position INT NULL,
+    prize_awarded VARCHAR(255),
+    PRIMARY KEY (tournament_id, user_id),
+    FOREIGN KEY (tournament_id) REFERENCES TOURNAMENT(tournament_id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES CUSTOMER(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS CUSTOMER_TOURNAMENT_RESULT (

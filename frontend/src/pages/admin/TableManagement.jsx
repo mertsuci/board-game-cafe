@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Search, Filter, Calendar, Users, Clock } from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
+import DatePickerInput from '../../components/common/DatePickerInput';
 import { apiRequest } from '../../lib/api';
 import { pushToast } from '../../lib/toast';
 
@@ -71,23 +72,6 @@ const TableManagement = () => {
 
     loadDetails();
   }, [selectedReservation]);
-
-  const saveCondition = async (game) => {
-    try {
-      await apiRequest('/game-copies/state/', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          game_id: game.game_id,
-          copy_id: game.copy_id,
-          condition: game.condition,
-        }),
-      });
-      pushToast('Game condition saved.', 'success');
-      setMessage('Game condition saved.');
-    } catch (error) {
-      setMessage(error.message);
-    }
-  };
 
   const checkInReservation = async (reservation, event) => {
     event.stopPropagation();
@@ -163,8 +147,7 @@ const TableManagement = () => {
 
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-2">Date</label>
-              <input
-                type="date"
+              <DatePickerInput
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 className="w-full px-4 py-2 bg-slate-800 text-white border border-slate-700 rounded-lg"
@@ -275,36 +258,8 @@ const TableManagement = () => {
               {sessionGames.length ? (
                 sessionGames.map((game) => (
                   <div key={`${game.game_id}-${game.copy_id}`} className="rounded-2xl bg-slate-800 p-4">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                      <div>
-                        <p className="font-medium text-white">{game.game_name} • Copy #{game.copy_id}</p>
-                        <p className="text-sm text-slate-400 mt-1">Current condition: {game.condition || 'Unknown'}</p>
-                      </div>
-                      <div className="flex gap-3">
-                        <select
-                          value={game.condition || 'Good'}
-                          onChange={(e) => setSessionGames((current) =>
-                            current.map((row) =>
-                              row.game_id === game.game_id && row.copy_id === game.copy_id
-                                ? { ...row, condition: e.target.value }
-                                : row,
-                            ),
-                          )}
-                          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        >
-                          <option value="Excellent">Excellent</option>
-                          <option value="Good">Good</option>
-                          <option value="Minor Wear">Minor Wear</option>
-                          <option value="Damaged">Damaged</option>
-                        </select>
-                        <button
-                          onClick={() => saveCondition(game)}
-                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500"
-                        >
-                          Save Condition
-                        </button>
-                      </div>
-                    </div>
+                    <p className="font-medium text-white">{game.game_name} • Copy #{game.copy_id}</p>
+                    <p className="text-sm text-slate-400 mt-1">Current condition: {game.condition || 'Unknown'}</p>
                   </div>
                 ))
               ) : (

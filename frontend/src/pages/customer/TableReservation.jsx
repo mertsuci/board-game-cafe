@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, Users, MapPin, CheckCircle2, Search, Sparkles } from 'lucide-react';
 
 import { apiRequest, getCurrentUser } from '../../lib/api';
+import DatePickerInput from '../../components/common/DatePickerInput';
 
 const TIME_SLOTS = [
   { label: '10:00 - 12:00', start: '10:00:00', end: '12:00:00' },
@@ -205,8 +206,7 @@ const TableReservation = () => {
 
             <div>
               <label className="block text-sm font-medium text-slate-300 mb-2">Select Date</label>
-              <input
-                type="date"
+              <DatePickerInput
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 min={new Date().toISOString().split('T')[0]}

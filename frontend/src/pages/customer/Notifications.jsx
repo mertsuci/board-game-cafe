@@ -16,9 +16,10 @@ const Notifications = () => {
       }
 
       try {
-        const [reservationsData, ordersData] = await Promise.all([
+        const [reservationsData, ordersData, tournamentsData] = await Promise.all([
           apiRequest(`/my-reservations/?customer_id=${currentUser.id}`),
           apiRequest(`/orders/user/?user_id=${currentUser.id}`),
+          apiRequest(`/tournaments/?user_id=${currentUser.id}`),
         ]);
 
         const reservationItems = (reservationsData.reservations || []).map((reservation) => ({
@@ -37,7 +38,21 @@ const Notifications = () => {
           date: order.timestamp,
         }));
 
-        const mergedItems = [...orderItems, ...reservationItems].sort((left, right) =>
+        const tournamentItems = (tournamentsData.tournaments || [])
+          .filter((tournament) => tournament.is_joined || tournament.rank_position || tournament.prize_awarded)
+          .map((tournament) => ({
+            id: `tournament-${tournament.tournament_id}-${tournament.status}`,
+            kind: 'tournament',
+            title: tournament.prize_awarded
+              ? `Tournament reward: ${tournament.title}`
+              : `Tournament update: ${tournament.title}`,
+            body: tournament.prize_awarded
+              ? `You finished at rank #${tournament.rank_position || '-'} and earned: ${tournament.prize_awarded}.`
+              : `You are registered for ${tournament.title}. Status: ${tournament.status}.`,
+            date: tournament.end_date || tournament.start_date,
+          }));
+
+        const mergedItems = [...orderItems, ...reservationItems, ...tournamentItems].sort((left, right) =>
           String(right.date || '').localeCompare(String(left.date || '')),
         );
         setItems(mergedItems);

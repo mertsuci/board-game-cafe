@@ -1,9 +1,44 @@
 import json
+import os
+import smtplib
+from email.message import EmailMessage
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from datetime import datetime
 # from django.contrib.auth.hashers import make_password
 from core.repositories.user_repo import UserRepository
+
+
+def _send_invitation_email(recipient_email, role, invitation_link):
+    smtp_host = os.getenv("SMTP_HOST")
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user = os.getenv("SMTP_USER")
+    smtp_password = os.getenv("SMTP_PASSWORD")
+    sender_email = os.getenv("SMTP_FROM") or smtp_user
+
+    if not smtp_host or not sender_email:
+        return False, "SMTP is not configured; invitation link was generated for manual sharing."
+
+    message = EmailMessage()
+    message["Subject"] = "Board Game Cafe Staff Invitation"
+    message["From"] = sender_email
+    message["To"] = recipient_email
+    message.set_content(
+        f"You were invited to join the Board Game Cafe system as a {role}.\n\n"
+        f"Open this link to create your account or accept the invitation:\n{invitation_link}\n\n"
+        "This invitation expires in 7 days."
+    )
+
+    try:
+        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+            if os.getenv("SMTP_USE_TLS", "true").lower() in ["1", "true", "yes"]:
+                server.starttls()
+            if smtp_user and smtp_password:
+                server.login(smtp_user, smtp_password)
+            server.send_message(message)
+        return True, "Invitation email sent successfully."
+    except Exception as error:
+        return False, f"Invitation email could not be sent automatically: {error}"
 
 @csrf_exempt # Temporary for development; prevents 403 errors from React
 def register_user(request):
@@ -179,12 +214,16 @@ def create_staff_invitation(request):
             token = UserRepository.create_staff_invitation(email, role)
 
             if token:
+                invitation_link = f"http://localhost:5173/accept-invitation?token={token}"
+                email_sent, email_message = _send_invitation_email(email, role, invitation_link)
                 return JsonResponse({
                     "message": "Invitation created successfully",
                     "token": token,
                     "email": email,
                     "role": role,
-                    "invitation_link": f"http://localhost:3000/accept-invitation?token={token}"
+                    "invitation_link": invitation_link,
+                    "email_sent": email_sent,
+                    "email_message": email_message,
                 }, status=201)
             else:
                 return JsonResponse({"error": "Failed to create invitation"}, status=500)

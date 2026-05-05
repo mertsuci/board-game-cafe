@@ -11,6 +11,7 @@ const CheckinCheckout = () => {
   const [incidents, setIncidents] = useState([]);
   const [fees, setFees] = useState({ table_fee: '', food_beverage_fee: '', damage_fee: '' });
   const [incidentForm, setIncidentForm] = useState({ game_id: '', copy_id: '', condition: 'Minor Wear', description: '', fee: '' });
+  const [conditionDrafts, setConditionDrafts] = useState({});
   const [message, setMessage] = useState('');
 
   const loadReservations = async () => {
@@ -47,6 +48,9 @@ const CheckinCheckout = () => {
           apiRequest(`/checkout/incidents/?session_id=${selectedSession.session_id}`),
         ]);
         setSessionGames(gamesData.game_copies || []);
+        setConditionDrafts(
+          Object.fromEntries((gamesData.game_copies || []).map((game) => [`${game.game_id}-${game.copy_id}`, game.condition || 'Good']))
+        );
         setIncidents(incidentsData.incidents || []);
         setFees({
           table_fee: String(Number(billData.bill?.table_fee || 0)),
@@ -131,6 +135,30 @@ const CheckinCheckout = () => {
     }
   };
 
+  const saveCondition = async (game) => {
+    const key = `${game.game_id}-${game.copy_id}`;
+    try {
+      await apiRequest('/game-copies/state/', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          game_id: game.game_id,
+          copy_id: game.copy_id,
+          condition: conditionDrafts[key] || game.condition || 'Good',
+        }),
+      });
+      setSessionGames((current) =>
+        current.map((row) =>
+          row.game_id === game.game_id && row.copy_id === game.copy_id
+            ? { ...row, condition: conditionDrafts[key] || row.condition }
+            : row,
+        ),
+      );
+      pushToast('Game condition saved.', 'success');
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-8">
@@ -187,7 +215,27 @@ const CheckinCheckout = () => {
                     {sessionGames.length ? (
                       sessionGames.map((game) => (
                         <div key={`${game.game_id}-${game.copy_id}`} className="rounded-lg bg-slate-800 px-4 py-3 text-slate-200">
-                          {game.game_name} • Copy #{game.copy_id} • {game.condition || 'Unknown condition'} • {game.is_current ? 'Current game' : 'Past game'}
+                          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                            <div>
+                              {game.game_name} • Copy #{game.copy_id} • {game.condition || 'Unknown condition'} • {game.is_current ? 'Current game' : 'Past game'}
+                            </div>
+                            <div className="flex gap-3">
+                              <select
+                                value={conditionDrafts[`${game.game_id}-${game.copy_id}`] || game.condition || 'Good'}
+                                onChange={(e) => setConditionDrafts((current) => ({ ...current, [`${game.game_id}-${game.copy_id}`]: e.target.value }))}
+                                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                              >
+                                <option value="Excellent">Excellent</option>
+                                <option value="Good">Good</option>
+                                <option value="Minor Wear">Minor Wear</option>
+                                <option value="Damaged">Damaged</option>
+                                <option value="Needs Repair">Needs Repair</option>
+                              </select>
+                              <button type="button" onClick={() => saveCondition(game)} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
+                                Save Condition
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       ))
                     ) : (
