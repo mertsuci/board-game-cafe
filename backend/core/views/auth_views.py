@@ -12,11 +12,12 @@ def register_user(request):
         try:
             data = json.loads(request.body)
             username = data.get('username')
+            full_name = data.get('full_name')
             email = data.get('email')
             password = data.get('password')
 
             # 1. Basic Validation
-            if not username or not email or not password:
+            if not (username or full_name) or not email or not password:
                 return JsonResponse({"error": "All fields are required"}, status=400)
 
             # 2. Check if user exists (SELECT)
@@ -27,7 +28,8 @@ def register_user(request):
             # hashed_pw = make_password(password)
 
             # 4. Save to DB (INSERT) - creates user and automatically creates customer record
-            user_id = UserRepository.create_user(username, email, password)
+            display_name = full_name or username
+            user_id = UserRepository.create_user(display_name, email, password)
 
             if user_id:
                 return JsonResponse({
@@ -60,18 +62,18 @@ def login_user(request):
             user = UserRepository.get_user_by_email(email)
 
             # 3. Check if user exists and password matches
-            if not user or user['password'] != password:
+            if not user or user['password_hash'] != password:
                 return JsonResponse({"error": "Invalid email or password"}, status=401)
 
             # 4. Determine user role
-            role = UserRepository.get_user_role(user['id'])
+            role = UserRepository.get_user_role(user['user_id'])
 
             # 5. Return success with role
             return JsonResponse({
                 "message": "Login successful",
                 "user": {
-                    "id": user['id'],
-                    "username": user['username'],
+                    "id": user['user_id'],
+                    "username": user['full_name'],
                     "email": user['email'],
                     "role": role
                 }
@@ -104,7 +106,10 @@ def accept_staff_invitation(request):
                 return JsonResponse({"error": "Invalid token"}, status=400)
 
             # 3. Check if invitation is expired
-            if datetime.fromisoformat(invitation['expires_at']) < datetime.now():
+            expires_at = invitation['expires_at']
+            if isinstance(expires_at, str):
+                expires_at = datetime.fromisoformat(expires_at)
+            if expires_at < datetime.now():
                 return JsonResponse({"error": "Invitation has expired"}, status=400)
 
             # 4. Check if invitation already accepted
@@ -124,7 +129,7 @@ def accept_staff_invitation(request):
                 if not user_id:
                     return JsonResponse({"error": "Failed to create user"}, status=500)
             else:
-                user_id = user['id']
+                user_id = user['user_id']
 
             # 6. Assign staff role (admin or employee)
             if not UserRepository.assign_staff_role(user_id, invitation['role']):
@@ -222,8 +227,8 @@ def make_user_staff(request):
                 return JsonResponse({
                     "message": f"User successfully assigned {role} role",
                     "user": {
-                        "id": user['id'],
-                        "username": user['username'],
+                        "id": user['user_id'],
+                        "username": user['full_name'],
                         "email": user['email'],
                         "role": role
                     }

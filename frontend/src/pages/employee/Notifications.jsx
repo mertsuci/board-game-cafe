@@ -1,67 +1,100 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, CheckCircle, AlertCircle, Info, Clock, Trash2 } from 'lucide-react';
 
 const EmployeeNotifications = () => {
-  const [notifications, setNotifications] = useState([
-    {
-      id: 1,
-      type: 'shift_change',
-      title: 'Shift Change Request',
-      message: 'Your shift for May 7 has been changed to 2:00 PM - 10:00 PM',
-      timestamp: '2 hours ago',
-      read: false,
-      priority: 'High',
-    },
-    {
-      id: 2,
-      type: 'hiring',
-      title: 'Hiring Opportunity',
-      message: 'We are looking for a Floor Manager. You have been recommended. Check your email for more details.',
-      timestamp: '1 day ago',
-      read: false,
-      priority: 'Medium',
-    },
-    {
-      id: 3,
-      type: 'task_assignment',
-      title: 'New Task Assigned',
-      message: 'You have been assigned to restock game section A during your next shift.',
-      timestamp: '3 days ago',
-      read: true,
-      priority: 'Low',
-    },
-    {
-      id: 4,
-      type: 'announcement',
-      title: 'Cafe Announcement',
-      message: 'New board games have been added to our collection. Please review the updated game library.',
-      timestamp: '5 days ago',
-      read: true,
-      priority: 'Low',
-    },
-    {
-      id: 5,
-      type: 'reminder',
-      title: 'Shift Reminder',
-      message: 'You have a shift tomorrow at 2:00 PM. Please arrive 15 minutes early.',
-      timestamp: '1 week ago',
-      read: true,
-      priority: 'Medium',
-    },
-  ]);
+  const [notifications, setNotifications] = useState([]);
 
-  const markAsRead = (id) => {
-    setNotifications(notifications.map(notif =>
-      notif.id === id ? { ...notif, read: true } : notif
-    ));
+  const user = JSON.parse(localStorage.getItem('user') || '{}');
+  const userId = user.id;
+
+  const formatTimestamp = (timestamp) => {
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    return date.toLocaleString();
   };
 
-  const deleteNotification = (id) => {
-    setNotifications(notifications.filter(notif => notif.id !== id));
+  const normalizeNotification = (notification) => ({
+    id: notification.notification_id,
+    type: notification.notification_type,
+    title: notification.title,
+    message: notification.message,
+    timestamp: formatTimestamp(notification.created_at),
+    read: Boolean(notification.is_read),
+    priority: notification.priority,
+  });
+
+  const loadNotifications = async () => {
+    if (!userId) return;
+    try {
+      const response = await fetch(`http://localhost:8000/api/employees/notifications/?user_id=${userId}`);
+      const data = await response.json();
+      if (response.ok) {
+        setNotifications(data.notifications.map(normalizeNotification));
+      } else {
+        setNotifications([]);
+      }
+    } catch (error) {
+      setNotifications([]);
+    }
   };
 
-  const clearAll = () => {
-    setNotifications([]);
+  useEffect(() => {
+    loadNotifications();
+  }, [userId]);
+
+  const markAsRead = async (id) => {
+    try {
+      const response = await fetch('http://localhost:8000/api/employees/notifications/read/', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notification_id: id }),
+      });
+
+      if (response.ok) {
+        setNotifications(notifications.map(notif =>
+          notif.id === id ? { ...notif, read: true } : notif
+        ));
+      }
+    } catch (error) {
+      return;
+    }
+  };
+
+  const deleteNotification = async (id) => {
+    try {
+      const response = await fetch('http://localhost:8000/api/employees/notifications/delete/', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notification_id: id }),
+      });
+
+      if (response.ok) {
+        setNotifications(notifications.filter(notif => notif.id !== id));
+      }
+    } catch (error) {
+      return;
+    }
+  };
+
+  const clearAll = async () => {
+    if (!userId) {
+      setNotifications([]);
+      return;
+    }
+
+    try {
+      const response = await fetch('http://localhost:8000/api/employees/notifications/delete/', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: userId }),
+      });
+
+      if (response.ok) {
+        setNotifications([]);
+      }
+    } catch (error) {
+      return;
+    }
   };
 
   const getNotificationIcon = (type) => {

@@ -9,12 +9,15 @@ import GameLibrary from './pages/customer/GameLibrary';
 import MyReservations from './pages/customer/MyReservations';
 import Tournaments from './pages/customer/Tournaments';
 import LoyaltyDashboard from './pages/customer/LoyaltyDashboard';
+import CustomerProfile from './pages/customer/Profile';
+import CustomerNotifications from './pages/customer/Notifications';
 import Layout from './components/customer/Layout';
 
 // Employee Components & Pages
 import EmployeeLayout from './components/employee/EmployeeLayout';
 import EmployeeDashboard from './pages/employee/Dashboard';
 import EmployeeNotifications from './pages/employee/Notifications';
+import EmployeeProfile from './pages/employee/Profile';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/Dashboard';
@@ -78,6 +81,22 @@ function App() {
           element={
             <Layout>
               <MyReservations />
+            </Layout>
+          } 
+        />
+        <Route 
+          path="/user/profile" 
+          element={
+            <Layout>
+              <CustomerProfile />
+            </Layout>
+          } 
+        />
+        <Route 
+          path="/user/notifications" 
+          element={
+            <Layout>
+              <CustomerNotifications />
             </Layout>
           } 
         />
@@ -149,6 +168,14 @@ function App() {
               <EmployeeNotifications />
             </EmployeeLayout>
           } 
+        />
+        <Route
+          path="/employee/profile"
+          element={
+            <EmployeeLayout>
+              <EmployeeProfile />
+            </EmployeeLayout>
+          }
         />
       </Routes>
     </Router>

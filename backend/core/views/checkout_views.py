@@ -7,6 +7,30 @@ from core.repositories.checkout_repo import CheckoutRepository
 
 
 @csrf_exempt
+def list_session_bills(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        bills = CheckoutRepository.list_session_bills()
+        return JsonResponse({"bills": bills}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_incidents(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        incidents = CheckoutRepository.list_incidents()
+        return JsonResponse({"incidents": incidents}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def get_session_bill(request, session_id):
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)

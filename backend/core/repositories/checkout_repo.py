@@ -3,6 +3,34 @@ from core.database.db_manager import execute_read, execute_write
 
 class CheckoutRepository:
     @staticmethod
+    def list_session_bills():
+        sql = """
+            SELECT
+                s.session_id,
+                s.food_beverage_fee,
+                s.damage_fee,
+                s.table_fee,
+                (s.food_beverage_fee + s.damage_fee + s.table_fee) AS total_bill,
+                t.date,
+                t.start_hour,
+                t.end_hour,
+                t.branch_id,
+                t.table_id,
+                b.name AS branch_name,
+                st.full_name AS customer_name
+            FROM SESSION s
+            LEFT JOIN SESSION_BOOK_SLOT sb ON sb.session_id = s.session_id
+            LEFT JOIN TIME_SLOT t
+              ON t.start_hour = sb.start_hour
+             AND t.end_hour = sb.end_hour
+             AND t.date = sb.date
+            LEFT JOIN BRANCH b ON b.branch_id = t.branch_id
+            LEFT JOIN STAFF st ON st.user_id = t.user_id
+            ORDER BY t.date DESC, t.start_hour DESC, s.session_id DESC
+        """
+        return execute_read(sql)
+
+    @staticmethod
     def get_session_bill(session_id):
         sql = """
             SELECT session_id,
@@ -23,6 +51,35 @@ class CheckoutRepository:
             VALUES (%s, %s, %s, %s, %s)
         """
         return execute_write(sql, [game_id, copy_id, session_id, description, fee])
+
+    @staticmethod
+    def list_incidents():
+        sql = """
+            SELECT
+                i.game_id,
+                i.copy_id,
+                i.session_id,
+                i.description,
+                i.fee,
+                g.name AS game_name,
+                t.date,
+                t.start_hour,
+                t.end_hour,
+                t.table_id,
+                b.name AS branch_name,
+                st.full_name AS customer_name
+            FROM GAME_CREATE_INCIDENT i
+            JOIN GAME g ON g.game_id = i.game_id
+            LEFT JOIN SESSION_BOOK_SLOT sb ON sb.session_id = i.session_id
+            LEFT JOIN TIME_SLOT t
+              ON t.start_hour = sb.start_hour
+             AND t.end_hour = sb.end_hour
+             AND t.date = sb.date
+            LEFT JOIN BRANCH b ON b.branch_id = t.branch_id
+            LEFT JOIN STAFF st ON st.user_id = t.user_id
+            ORDER BY t.date DESC, t.start_hour DESC, i.session_id DESC
+        """
+        return execute_read(sql)
 
     @staticmethod
     def update_food_beverage_fee(session_id, food_beverage_fee):

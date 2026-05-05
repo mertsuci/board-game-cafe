@@ -111,6 +111,15 @@ def create_session_and_book_slot(request):
         if has_conflict:
             return JsonResponse({"error": "Selected slot is not available"}, status=409)
 
+        customer_conflict = ReservationRepository.validate_customer_reservation_conflict(
+            customer_id,
+            slot_date,
+            start_hour,
+            end_hour,
+        )
+        if customer_conflict:
+            return JsonResponse({"error": "Customer already has a reservation in this time range"}, status=409)
+
         ReservationRepository.create_time_slot(
             start_hour=start_hour,
             end_hour=end_hour,
@@ -126,7 +135,7 @@ def create_session_and_book_slot(request):
             food_drink_fee=food_drink_fee,
             damage_fee=damage_fee,
         )
-        ReservationRepository.book_session_slot(session_id, slot_date, start_hour, end_hour)
+        ReservationRepository.book_session_slot(session_id, slot_date, start_hour, end_hour, branch_id, table_id)
         ReservationRepository.create_reservation(customer_id, session_id, number_of_people)
 
         return JsonResponse({"message": "Session created and booked", "session_id": session_id}, status=201)
@@ -174,6 +183,30 @@ def list_game_copies_by_branch(request):
 
 
 @csrf_exempt
+def list_all_game_copies(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        rows = ReservationRepository.list_all_game_copies(request.GET.get("branch_id"))
+        return JsonResponse({"game_copies": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_session_game_copies(request, session_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        rows = ReservationRepository.list_session_game_copies(session_id)
+        return JsonResponse({"game_copies": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def attach_game_copy_to_session(request):
     if request.method != "POST":
         return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -215,6 +248,59 @@ def update_game_copy_state(request):
             is_available=is_available,
         )
         return JsonResponse({"message": "Game copy state updated", "affected_rows": affected}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def update_session_status(request):
+    if request.method != "PATCH":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        status = data.get("status")
+
+        if not session_id or not status:
+            return JsonResponse({"error": "session_id and status are required"}, status=400)
+
+        affected = ReservationRepository.update_session_status(session_id, status)
+        return JsonResponse({"message": "Session status updated", "affected_rows": affected}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_customer_reservations(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    customer_id = request.GET.get("customer_id")
+    if not customer_id:
+        return JsonResponse({"error": "customer_id is required"}, status=400)
+
+    try:
+        rows = ReservationRepository.list_customer_reservations(customer_id)
+        return JsonResponse({"reservations": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_admin_reservations(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        rows = ReservationRepository.list_admin_reservations(
+            branch_id=request.GET.get("branch_id"),
+            slot_date=request.GET.get("date"),
+            start_hour=request.GET.get("start_hour"),
+            end_hour=request.GET.get("end_hour"),
+            search_query=request.GET.get("search"),
+        )
+        return JsonResponse({"reservations": rows}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

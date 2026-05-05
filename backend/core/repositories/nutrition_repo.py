@@ -60,11 +60,16 @@ class NutritionRepository:
 
     @staticmethod
     def create_order(order_id, order_status, total_price, timestamp_value, customer_id):
+        if order_id is None:
+            next_row = execute_read("SELECT COALESCE(MAX(order_id), 0) + 1 AS next_id FROM ORDER_ENTITY")
+            order_id = next_row[0]["next_id"] if next_row else 1
+
         sql = """
             INSERT INTO ORDER_ENTITY (order_id, user_id, order_status, total_price, timestamp)
             VALUES (%s, %s, %s, %s, %s)
         """
-        return execute_write(sql, [order_id, customer_id, order_status, total_price, timestamp_value])
+        affected = execute_write(sql, [order_id, customer_id, order_status, total_price, timestamp_value])
+        return {"affected_rows": affected, "order_id": order_id}
 
     @staticmethod
     def add_order_item(order_id, item_id, quantity):
@@ -100,6 +105,24 @@ class NutritionRepository:
             ORDER BY ont.item_id
         """
         return execute_read(sql, [order_id])
+
+    @staticmethod
+    def list_orders_by_user(user_id):
+        sql = """
+            SELECT
+                o.order_id,
+                o.order_status,
+                o.total_price,
+                o.timestamp,
+                GROUP_CONCAT(CONCAT(n.name, ' x', ont.quantity) ORDER BY n.name SEPARATOR ', ') AS items_summary
+            FROM ORDER_ENTITY o
+            LEFT JOIN ORDER_NUTRITION ont ON ont.order_id = o.order_id
+            LEFT JOIN NUTRITION n ON n.item_id = ont.item_id
+            WHERE o.user_id = %s
+            GROUP BY o.order_id, o.order_status, o.total_price, o.timestamp
+            ORDER BY o.timestamp DESC, o.order_id DESC
+        """
+        return execute_read(sql, [user_id])
 
     @staticmethod
     def calculate_order_total(order_id):

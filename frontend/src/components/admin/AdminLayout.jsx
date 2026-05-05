@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Menu, 
   X, 
@@ -16,12 +16,14 @@ import {
   AlertCircle,
   UserCheck
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { applyTheme, getStoredTheme } from '../../lib/theme';
 
 const AdminLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkMode] = useState(getStoredTheme() !== 'light');
   const navigate = useNavigate();
+  const location = useLocation();
 
   const adminName = localStorage.getItem('adminName') || 'Admin';
 
@@ -36,21 +38,27 @@ const AdminLayout = ({ children }) => {
     { id: 'incidents', label: 'Incidents', icon: AlertCircle, path: '/admin/incidents' },
   ];
 
+  useEffect(() => {
+    applyTheme(isDarkMode ? 'dark' : 'light');
+  }, [isDarkMode]);
+
   const handleLogout = () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('userName');
     localStorage.removeItem('adminName');
+    localStorage.removeItem('employeeName');
     navigate('/login');
   };
 
   const toggleTheme = () => {
-    setIsDarkMode(!isDarkMode);
-    document.documentElement.classList.toggle('dark');
+    setIsDarkMode((current) => !current);
   };
 
   return (
-    <div className="flex flex-col h-screen bg-slate-950 m-0 p-0">
+    <div className="app-shell flex flex-col h-screen bg-slate-950 m-0 p-0">
       {/* Top Bar */}
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex items-center justify-between flex-shrink-0 m-0">
+      <header className="glass-panel border-b border-slate-800/60 px-6 py-4 flex items-center justify-between flex-shrink-0 m-0 mx-4 mt-4 rounded-2xl">
         <div className="flex items-center space-x-4">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -62,11 +70,14 @@ const AdminLayout = ({ children }) => {
 
         <div className="flex items-center space-x-6">
           <div className="text-right hidden sm:block">
-            <p className="text-sm text-slate-400">Admin Panel</p>
+            <p className="text-xs uppercase tracking-[0.24em] text-amber-300/80">Command Deck</p>
             <p className="text-sm font-semibold text-white">{adminName}</p>
           </div>
 
-          <button className="relative text-slate-400 hover:text-white transition-colors p-2 hover:bg-slate-800 rounded-lg">
+          <button
+            onClick={() => navigate('/admin/incidents')}
+            className="relative text-slate-400 hover:text-white transition-colors p-2 hover:bg-slate-800 rounded-lg"
+          >
             <Bell size={20} />
             <span className="absolute top-0 right-0 h-2 w-2 bg-red-500 rounded-full"></span>
           </button>
@@ -78,7 +89,10 @@ const AdminLayout = ({ children }) => {
             {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
           </button>
 
-          <button className="text-slate-400 hover:text-white transition-colors p-2 hover:bg-slate-800 rounded-lg">
+          <button
+            onClick={() => navigate('/admin/dashboard')}
+            className="text-slate-400 hover:text-white transition-colors p-2 hover:bg-slate-800 rounded-lg"
+          >
             <User size={20} />
           </button>
         </div>
@@ -90,11 +104,12 @@ const AdminLayout = ({ children }) => {
         <aside
           className={`${
             sidebarOpen ? 'w-64' : 'w-0'
-          } transition-all duration-300 ease-in-out bg-slate-900 text-white overflow-hidden flex flex-col border-r border-slate-800 flex-shrink-0 m-0`}
+          } transition-all duration-300 ease-in-out glass-panel text-white overflow-hidden flex flex-col border border-slate-800/60 flex-shrink-0 m-4 mr-0 rounded-3xl`}
         >
-          <div className="p-6 border-b border-slate-800">
-            <h2 className="text-xl font-bold">Board Game Cafe</h2>
-            <p className="text-xs text-slate-400 mt-1">Admin Control</p>
+          <div className="p-6 border-b border-slate-800/60">
+            <p className="text-xs uppercase tracking-[0.26em] text-amber-300/80">Board Game Cafe</p>
+            <h2 className="text-2xl font-bold mt-2">Ops Studio</h2>
+            <p className="text-sm text-slate-400 mt-2">Monitor sessions, people, inventory, and issues in one place.</p>
           </div>
 
           <nav className="flex-1 overflow-y-auto p-4 space-y-2">
@@ -104,7 +119,11 @@ const AdminLayout = ({ children }) => {
                 <button
                   key={item.id}
                   onClick={() => navigate(item.path)}
-                  className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors text-left text-slate-200 hover:text-white"
+                  className={`w-full flex items-center space-x-3 px-4 py-3 rounded-2xl transition-colors text-left ${
+                    location.pathname === item.path
+                      ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-white border border-amber-400/30'
+                      : 'text-slate-200 hover:bg-slate-800/80 hover:text-white'
+                  }`}
                 >
                   <Icon size={20} />
                   <span className="font-medium">{item.label}</span>
@@ -113,7 +132,7 @@ const AdminLayout = ({ children }) => {
             })}
           </nav>
 
-          <div className="border-t border-slate-800 p-4">
+          <div className="border-t border-slate-800/60 p-4">
             <button
               onClick={handleLogout}
               className="w-full flex items-center space-x-3 px-4 py-3 rounded-lg hover:bg-slate-800 transition-colors text-red-400 hover:text-red-300"

@@ -1,110 +1,50 @@
-import React, { useState } from 'react';
-import { Search, Filter, Star, Users, Clock, Gamepad2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Search, Star, Users, Clock } from 'lucide-react';
+
+import { apiRequest } from '../../lib/api';
 
 const GameLibrary = () => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
   const [sortBy, setSortBy] = useState('name');
+  const [games, setGames] = useState([]);
+  const [message, setMessage] = useState('');
 
-  const games = [
-    {
-      id: 1,
-      name: 'Catan',
-      category: 'Strategy',
-      players: '3-4',
-      duration: '60-120 min',
-      rating: 4.8,
-      difficulty: 'Medium',
-      description: 'Build settlements, cities, and roads to earn victory points.',
-      available: true
-    },
-    {
-      id: 2,
-      name: 'Ticket to Ride',
-      category: 'Strategy',
-      players: '2-5',
-      duration: '30-60 min',
-      rating: 4.6,
-      difficulty: 'Easy',
-      description: 'Build train routes across North America to connect cities.',
-      available: true
-    },
-    {
-      id: 3,
-      name: 'Wingspan',
-      category: 'Strategy',
-      players: '1-5',
-      duration: '40-70 min',
-      rating: 4.9,
-      difficulty: 'Medium',
-      description: 'Attract birds to your wildlife preserve and score points.',
-      available: false
-    },
-    {
-      id: 4,
-      name: 'Azul',
-      category: 'Abstract',
-      players: '2-4',
-      duration: '30-45 min',
-      rating: 4.7,
-      difficulty: 'Medium',
-      description: 'Beautiful tile-laying game with strategic depth.',
-      available: true
-    },
-    {
-      id: 5,
-      name: 'Codenames',
-      category: 'Word',
-      players: '2-8',
-      duration: '15-30 min',
-      rating: 4.5,
-      difficulty: 'Easy',
-      description: 'Give clues to help your team guess the correct words.',
-      available: true
-    },
-    {
-      id: 6,
-      name: 'Pandemic',
-      category: 'Cooperative',
-      players: '2-4',
-      duration: '45-60 min',
-      rating: 4.4,
-      difficulty: 'Medium',
-      description: 'Work together to cure diseases before they spread worldwide.',
-      available: true
-    }
-  ];
-
-  const categories = ['all', 'Strategy', 'Abstract', 'Word', 'Cooperative'];
-
-  const filteredGames = games
-    .filter(game =>
-      game.name.toLowerCase().includes(searchTerm.toLowerCase()) &&
-      (selectedCategory === 'all' || game.category === selectedCategory)
-    )
-    .sort((a, b) => {
-      switch (sortBy) {
-        case 'name':
-          return a.name.localeCompare(b.name);
-        case 'rating':
-          return b.rating - a.rating;
-        case 'players':
-          return parseInt(a.players.split('-')[0]) - parseInt(b.players.split('-')[0]);
-        default:
-          return 0;
+  useEffect(() => {
+    const loadGames = async () => {
+      try {
+        const data = await apiRequest('/games/');
+        setGames(data.games || []);
+      } catch (error) {
+        setMessage(error.message);
       }
-    });
+    };
+
+    loadGames();
+  }, []);
+
+  const filteredGames = useMemo(() => {
+    return [...games]
+      .filter((game) => game.name.toLowerCase().includes(searchTerm.toLowerCase()))
+      .sort((a, b) => {
+        if (sortBy === 'rating') {
+          return Number(b.avg_rating) - Number(a.avg_rating);
+        }
+        if (sortBy === 'copies') {
+          return Number(b.available_copies) - Number(a.available_copies);
+        }
+        return a.name.localeCompare(b.name);
+      });
+  }, [games, searchTerm, sortBy]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white mb-2">Game Library</h1>
-        <p className="text-slate-400">Explore our collection of {games.length}+ board games</p>
-      </div>
+      <section className="hero-panel glass-panel rounded-[2rem] p-8">
+        <p className="text-xs uppercase tracking-[0.28em] text-cyan-300/80">Game Catalog</p>
+        <h1 className="mt-3 text-4xl font-bold text-white">Browse the shelf like a curated collection, not a spreadsheet.</h1>
+        <p className="mt-4 max-w-2xl text-slate-300">Sort by rating, inspect available copies, and quickly spot what fits your table.</p>
+      </section>
 
-      {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        {/* Search Bar */}
+      <div className="glass-panel rounded-3xl p-5 flex flex-col sm:flex-row gap-4">
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
           <input
@@ -112,56 +52,43 @@ const GameLibrary = () => {
             placeholder="Search games..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-10 pr-4 py-2 text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-10 pr-4 py-2 text-white"
           />
         </div>
 
-        {/* Category Filter */}
-        <select
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        >
-          {categories.map(category => (
-            <option key={category} value={category}>
-              {category === 'all' ? 'All Categories' : category}
-            </option>
-          ))}
-        </select>
-
-        {/* Sort By */}
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value)}
-          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          className="bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white"
         >
           <option value="name">Sort by Name</option>
           <option value="rating">Sort by Rating</option>
-          <option value="players">Sort by Players</option>
+          <option value="copies">Sort by Available Copies</option>
         </select>
       </div>
 
-      {/* Games Grid */}
+      {message ? (
+        <div className="glass-panel rounded-2xl px-4 py-3 text-sm text-slate-200">
+          {message}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredGames.map(game => (
+        {filteredGames.map((game) => (
           <div
-            key={game.id}
-            className={`bg-slate-800 rounded-lg p-6 border transition-all hover:scale-105 ${
-              game.available
-                ? 'border-slate-700 hover:border-slate-600'
-                : 'border-red-700 opacity-75'
-            }`}
+            key={game.game_id}
+            className="glass-panel rounded-3xl p-6 transition-all hover:-translate-y-0.5"
           >
             <div className="flex justify-between items-start mb-3">
               <div>
                 <h3 className="text-lg font-semibold text-white mb-1">{game.name}</h3>
                 <span className="inline-block bg-slate-700 text-slate-300 text-xs px-2 py-1 rounded-full">
-                  {game.category}
+                  {game.genre || 'General'}
                 </span>
               </div>
               <div className="flex items-center space-x-1">
                 <Star className="h-4 w-4 text-yellow-400 fill-current" />
-                <span className="text-sm text-slate-300">{game.rating}</span>
+                <span className="text-sm text-slate-300">{Number(game.avg_rating).toFixed(1)}</span>
               </div>
             </div>
 
@@ -169,58 +96,21 @@ const GameLibrary = () => {
 
             <div className="space-y-2 mb-4">
               <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center space-x-1">
+                <div className="flex items-center space-x-1 text-slate-300">
                   <Users className="h-4 w-4 text-slate-400" />
-                  <span className="text-slate-300">{game.players} players</span>
+                  <span>{game.player_count_range || 'N/A'} players</span>
                 </div>
-                <div className="flex items-center space-x-1">
+                <div className="flex items-center space-x-1 text-slate-300">
                   <Clock className="h-4 w-4 text-slate-400" />
-                  <span className="text-slate-300">{game.duration}</span>
+                  <span>{game.avg_play_time || 'N/A'} min</span>
                 </div>
               </div>
-              <div className="text-sm">
-                <span className="text-slate-400">Difficulty: </span>
-                <span className={`font-medium ${
-                  game.difficulty === 'Easy' ? 'text-green-400' :
-                  game.difficulty === 'Medium' ? 'text-yellow-400' : 'text-red-400'
-                }`}>
-                  {game.difficulty}
-                </span>
+              <div className="text-sm text-slate-300">
+                Available copies: <span className="font-semibold">{game.available_copies}</span> / {game.total_copies}
               </div>
             </div>
-
-            <button
-              disabled={!game.available}
-              className={`w-full py-2 rounded-lg font-medium transition-colors ${
-                game.available
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                  : 'bg-red-600 text-white cursor-not-allowed'
-              }`}
-            >
-              {game.available ? 'Reserve Game' : 'Currently Unavailable'}
-            </button>
           </div>
         ))}
-      </div>
-
-      {/* Library Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-slate-800 rounded-lg p-4 border border-slate-700 text-center">
-          <div className="text-2xl font-bold text-blue-400">{games.length}</div>
-          <div className="text-slate-400 text-sm">Total Games</div>
-        </div>
-        <div className="bg-slate-800 rounded-lg p-4 border border-slate-700 text-center">
-          <div className="text-2xl font-bold text-green-400">
-            {games.filter(g => g.available).length}
-          </div>
-          <div className="text-slate-400 text-sm">Available Now</div>
-        </div>
-        <div className="bg-slate-800 rounded-lg p-4 border border-slate-700 text-center">
-          <div className="text-2xl font-bold text-purple-400">
-            {new Set(games.map(g => g.category)).size}
-          </div>
-          <div className="text-slate-400 text-sm">Categories</div>
-        </div>
       </div>
     </div>
   );

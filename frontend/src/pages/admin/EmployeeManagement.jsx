@@ -1,57 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, Mail, Clock, AlertCircle, CheckCircle, Search, Filter, ArrowRight } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
+import { apiRequest } from '../../lib/api';
 
 const EmployeeManagement = () => {
-  const [employees, setEmployees] = useState([
-    {
-      id: 1,
-      name: 'John Doe',
-      email: 'john@cafe.com',
-      phone: '555-0101',
-      position: 'Floor Manager',
-      status: 'Active',
-      joinDate: '2024-01-15',
-      shifts: [
-        { day: 'Mon', time: '10:00 AM - 6:00 PM' },
-        { day: 'Wed', time: '2:00 PM - 10:00 PM' },
-        { day: 'Fri', time: '10:00 AM - 6:00 PM' },
-      ],
-    },
-    {
-      id: 2,
-      name: 'Sarah Smith',
-      email: 'sarah@cafe.com',
-      phone: '555-0102',
-      position: 'Barista',
-      status: 'Active',
-      joinDate: '2024-02-20',
-      shifts: [
-        { day: 'Tue', time: '10:00 AM - 6:00 PM' },
-        { day: 'Thu', time: '10:00 AM - 6:00 PM' },
-        { day: 'Sat', time: '2:00 PM - 10:00 PM' },
-      ],
-    },
-    {
-      id: 3,
-      name: 'Mike Johnson',
-      email: 'mike@cafe.com',
-      phone: '555-0103',
-      position: 'Game Attendant',
-      status: 'Active',
-      joinDate: '2024-03-10',
-      shifts: [
-        { day: 'Mon', time: '2:00 PM - 10:00 PM' },
-        { day: 'Wed', time: '10:00 AM - 6:00 PM' },
-        { day: 'Sun', time: '2:00 PM - 10:00 PM' },
-      ],
-    },
-  ]);
+  const [employees, setEmployees] = useState([]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState('view'); // 'view', 'shift', 'hire', 'add', 'add_existing', 'add_new'
+  const [message, setMessage] = useState('');
   const [formData, setFormData] = useState({
     newShiftDay: '',
     newShiftTime: '',
@@ -59,11 +18,89 @@ const EmployeeManagement = () => {
     inviteEmail: '',
     inviteRole: 'employee',
   });
-  const [availableUsers, setAvailableUsers] = useState([
-    { id: 101, name: 'Alice Johnson', email: 'alice@cafe.com' },
-    { id: 102, name: 'Bob Smith', email: 'bob@cafe.com' },
-    { id: 103, name: 'Carol White', email: 'carol@cafe.com' },
-  ]);
+  const [availableUsers, setAvailableUsers] = useState([]);
+
+  const formatTime = (timeValue) => {
+    if (!timeValue) return '';
+    const [hourRaw, minuteRaw] = timeValue.split(':');
+    let hour = parseInt(hourRaw, 10);
+    const minute = minuteRaw || '00';
+    const suffix = hour >= 12 ? 'PM' : 'AM';
+    hour = hour % 12 || 12;
+    return `${hour}:${minute.padStart(2, '0')} ${suffix}`;
+  };
+
+  const formatTimeRange = (startTime, endTime) => {
+    if (!startTime || !endTime) return '';
+    return `${formatTime(startTime)} - ${formatTime(endTime)}`;
+  };
+
+  const parseTimeTo24 = (value) => {
+    const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) return null;
+    let hour = parseInt(match[1], 10);
+    const minute = match[2];
+    const suffix = match[3].toUpperCase();
+    if (suffix === 'AM' && hour === 12) hour = 0;
+    if (suffix === 'PM' && hour !== 12) hour += 12;
+    return `${String(hour).padStart(2, '0')}:${minute}`;
+  };
+
+  const parseTimeRange = (value) => {
+    const parts = value.split('-');
+    if (parts.length !== 2) return null;
+    const startTime = parseTimeTo24(parts[0]);
+    const endTime = parseTimeTo24(parts[1]);
+    if (!startTime || !endTime) return null;
+    return { startTime, endTime };
+  };
+
+  const normalizeEmployee = (employee) => {
+    const shifts = (employee.shifts || []).map((shift) => ({
+      id: shift.shift_id,
+      day: shift.day_of_week,
+      time: formatTimeRange(shift.start_time, shift.end_time),
+    }));
+
+    return {
+      id: employee.user_id,
+      name: employee.full_name,
+      email: employee.email,
+      phone: employee.phone || '---',
+      position: employee.position || 'Employee',
+      status: 'Active',
+      joinDate: employee.registration_date ? employee.registration_date.split('T')[0] : '---',
+      shifts,
+    };
+  };
+
+  const normalizeCandidate = (candidate) => ({
+    id: candidate.user_id,
+    name: candidate.full_name,
+    email: candidate.email,
+  });
+
+  const loadEmployees = async () => {
+    try {
+      const data = await apiRequest('/employees/');
+      setEmployees((data.employees || []).map(normalizeEmployee));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
+  const loadCandidates = async () => {
+    try {
+      const data = await apiRequest('/employees/candidates/');
+      setAvailableUsers((data.candidates || []).map(normalizeCandidate));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
+  useEffect(() => {
+    loadEmployees();
+  }, []);
 
   const handleEditShifts = (employee) => {
     setSelectedEmployee(employee);
@@ -76,47 +113,119 @@ const EmployeeManagement = () => {
     setSelectedEmployee(employee);
     setModalMode('hire');
     setShowModal(true);
-    setFormData({ hiringMessage: `Hello ${employee.name},\n\nWe would like to offer you an exciting opportunity...` });
+    setFormData({
+      ...formData,
+      hiringMessage: `Hi ${employee.name},\n\nPlease check your latest admin update and assigned shifts.`,
+    });
   };
 
-  const handleAddShift = () => {
-    if (formData.newShiftDay && formData.newShiftTime && selectedEmployee) {
-      setEmployees(employees.map(emp =>
+  const handleAddShift = async () => {
+    if (!formData.newShiftDay || !formData.newShiftTime || !selectedEmployee) {
+      setMessage('Please provide day and time for the shift.');
+      return;
+    }
+
+    const parsed = parseTimeRange(formData.newShiftTime);
+    if (!parsed) {
+      setMessage('Use time format like 10:00 AM - 6:00 PM.');
+      return;
+    }
+
+    try {
+      const data = await apiRequest('/employees/shifts/', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: selectedEmployee.id,
+          day_of_week: formData.newShiftDay,
+          start_time: parsed.startTime,
+          end_time: parsed.endTime,
+        }),
+      });
+      const updatedShifts = (data.shifts || []).map((shift) => ({
+        id: shift.shift_id,
+        day: shift.day_of_week,
+        time: formatTimeRange(shift.start_time, shift.end_time),
+      }));
+
+      const updatedEmployees = employees.map(emp =>
         emp.id === selectedEmployee.id
-          ? {
-              ...emp,
-              shifts: [...emp.shifts, { day: formData.newShiftDay, time: formData.newShiftTime }],
-            }
+          ? { ...emp, shifts: updatedShifts }
           : emp
-      ));
-      setFormData({ newShiftDay: '', newShiftTime: '' });
-      alert('Shift added successfully!');
+      );
+      setEmployees(updatedEmployees);
+      setSelectedEmployee(updatedEmployees.find(emp => emp.id === selectedEmployee.id));
+      setFormData({ ...formData, newShiftDay: '', newShiftTime: '' });
+      setMessage('Shift added successfully.');
+    } catch (error) {
+      setMessage(error.message);
     }
   };
 
-  const handleRemoveShift = (shiftIndex) => {
-    if (selectedEmployee) {
-      setEmployees(employees.map(emp =>
+  const handleRemoveShift = async (shiftIndex) => {
+    if (!selectedEmployee) return;
+
+    const shift = selectedEmployee.shifts[shiftIndex];
+    if (!shift?.id) {
+      setMessage('Shift id missing.');
+      return;
+    }
+
+    try {
+      await apiRequest('/employees/shifts/delete/', {
+        method: 'DELETE',
+        body: JSON.stringify({ shift_id: shift.id }),
+      });
+      const updatedEmployees = employees.map(emp =>
         emp.id === selectedEmployee.id
-          ? {
-              ...emp,
-              shifts: emp.shifts.filter((_, idx) => idx !== shiftIndex),
-            }
+          ? { ...emp, shifts: emp.shifts.filter((_, idx) => idx !== shiftIndex) }
           : emp
-      ));
+      );
+      setEmployees(updatedEmployees);
+      setSelectedEmployee(updatedEmployees.find(emp => emp.id === selectedEmployee.id));
+      setMessage('Shift removed successfully.');
+    } catch (error) {
+      setMessage(error.message);
     }
   };
 
-  const handleSendEmail = () => {
-    if (formData.hiringMessage) {
-      alert(`Hiring email sent to ${selectedEmployee.email}!`);
+  const handleSendEmail = async () => {
+    if (!selectedEmployee || !formData.hiringMessage.trim()) {
+      setMessage('Notification message cannot be empty.');
+      return;
+    }
+
+    try {
+      await apiRequest('/employees/notifications/create/', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: selectedEmployee.id,
+          notification_type: 'admin-update',
+          title: 'Admin Notice',
+          message: formData.hiringMessage,
+          priority: 'medium',
+        }),
+      });
       setShowModal(false);
+      setMessage(`Admin notice sent to ${selectedEmployee.email}.`);
+    } catch (error) {
+      setMessage(error.message);
     }
   };
 
-  const handleDeleteEmployee = (id) => {
-    if (window.confirm('Are you sure you want to delete this employee?')) {
+  const handleDeleteEmployee = async (id) => {
+    if (!window.confirm('Are you sure you want to remove this employee role?')) {
+      return;
+    }
+
+    try {
+      await apiRequest('/employees/remove/', {
+        method: 'DELETE',
+        body: JSON.stringify({ user_id: id }),
+      });
       setEmployees(employees.filter(emp => emp.id !== id));
+      setMessage('Employee role removed successfully.');
+    } catch (error) {
+      setMessage(error.message);
     }
   };
 
@@ -124,6 +233,7 @@ const EmployeeManagement = () => {
     setModalMode('add');
     setShowModal(true);
     setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
+    loadCandidates();
   };
 
   const handleMakeExistingEmployee = (user) => {
@@ -136,71 +246,41 @@ const EmployeeManagement = () => {
     if (!selectedEmployee) return;
 
     try {
-      const response = await fetch('http://localhost:8000/api/make-staff/', {
+      const data = await apiRequest('/make-staff/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           user_id: selectedEmployee.id,
           role: 'employee',
         }),
       });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        alert(`${selectedEmployee.name} is now an employee!`);
-        // Add to employees list if not already there
-        if (!employees.find(e => e.email === selectedEmployee.email)) {
-          setEmployees([
-            ...employees,
-            {
-              id: employees.length + 1,
-              name: selectedEmployee.name,
-              email: selectedEmployee.email,
-              phone: '---',
-              position: 'Employee',
-              status: 'Active',
-              joinDate: new Date().toISOString().split('T')[0],
-              shifts: [],
-            },
-          ]);
-        }
-        setShowModal(false);
-      } else {
-        alert(data.error || 'Failed to make user an employee');
-      }
+      setMessage(`${selectedEmployee.name} is now an employee.`);
+      await loadEmployees();
+      await loadCandidates();
+      setShowModal(false);
     } catch (err) {
-      alert('Error: ' + err.message);
+      setMessage(err.message);
     }
   };
 
   const handleSendInvitation = async () => {
     if (!formData.inviteEmail) {
-      alert('Please enter an email address');
+      setMessage('Please enter an email address.');
       return;
     }
 
     try {
-      const response = await fetch('http://localhost:8000/api/create-invitation/', {
+      const data = await apiRequest('/create-invitation/', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: formData.inviteEmail,
           role: formData.inviteRole,
         }),
       });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        alert(`Invitation sent to ${formData.inviteEmail}!\n\nInvitation link: ${data.invitation_link}`);
-        setShowModal(false);
-        setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
-      } else {
-        alert(data.error || 'Failed to send invitation');
-      }
+      setMessage(`Invitation created for ${formData.inviteEmail}. Link: ${data.invitation_link}`);
+      setShowModal(false);
+      setFormData({ newShiftDay: '', newShiftTime: '', hiringMessage: '', inviteEmail: '', inviteRole: 'employee' });
     } catch (err) {
-      alert('Error: ' + err.message);
+      setMessage(err.message);
     }
   };
 
@@ -225,6 +305,12 @@ const EmployeeManagement = () => {
             <span>Add Employee</span>
           </button>
         </div>
+
+        {message ? (
+          <div className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-200">
+            {message}
+          </div>
+        ) : null}
 
         {/* Search and Filter */}
         <div className="flex items-center space-x-4">
@@ -315,7 +401,7 @@ const EmployeeManagement = () => {
               <div className="px-6 py-4 border-b border-slate-700 flex items-center justify-between bg-slate-900">
                 <h2 className="text-xl font-bold text-white">
                   {modalMode === 'shift' && `Edit Shifts - ${selectedEmployee?.name}`}
-                  {modalMode === 'hire' && `Hire Employee - ${selectedEmployee?.name}`}
+                  {modalMode === 'hire' && `Send Notice - ${selectedEmployee?.name}`}
                   {modalMode === 'add' && 'Add New Employee'}
                   {modalMode === 'add_existing' && `Make Employee - ${selectedEmployee?.name}`}
                   {modalMode === 'add_new' && 'Send Invitation to New Employee'}
@@ -497,7 +583,7 @@ const EmployeeManagement = () => {
                 {modalMode === 'hire' && (
                   <div className="space-y-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-300 mb-2">Email Message</label>
+                      <label className="block text-sm font-medium text-slate-300 mb-2">Notification Message</label>
                       <textarea
                         value={formData.hiringMessage}
                         onChange={(e) => setFormData({ ...formData, hiringMessage: e.target.value })}
@@ -505,12 +591,12 @@ const EmployeeManagement = () => {
                         rows="6"
                       />
                     </div>
-                    <p className="text-sm text-slate-400">This message will be sent to {selectedEmployee?.email}</p>
+                    <p className="text-sm text-slate-400">This message will be saved as an employee notification for {selectedEmployee?.email}</p>
                     <button
                       onClick={handleSendEmail}
                       className="w-full px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors font-medium"
                     >
-                      Send Hiring Email
+                      Send Notice
                     </button>
                   </div>
                 )}

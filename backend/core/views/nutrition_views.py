@@ -60,21 +60,28 @@ def create_order(request):
         data = json.loads(request.body)
         order_id = data.get("order_id")
         order_status = data.get("order_status")
-        total_price = data.get("total_price")
+        total_price = data.get("total_price", 0)
         timestamp_value = data.get("timestamp")
         customer_id = data.get("user_id", data.get("customer_id"))
 
-        if None in [order_id, order_status, total_price, timestamp_value, customer_id]:
-            return JsonResponse({"error": "order_id, order_status, total_price, timestamp, user_id are required"}, status=400)
+        if None in [order_status, timestamp_value, customer_id]:
+            return JsonResponse({"error": "order_status, timestamp, user_id are required"}, status=400)
 
-        affected = NutritionRepository.create_order(
+        result = NutritionRepository.create_order(
             order_id=order_id,
             order_status=order_status,
             total_price=total_price,
             timestamp_value=timestamp_value,
             customer_id=customer_id,
         )
-        return JsonResponse({"message": "Order created", "affected_rows": affected}, status=201)
+        return JsonResponse(
+            {
+                "message": "Order created",
+                "affected_rows": result["affected_rows"],
+                "order_id": result["order_id"],
+            },
+            status=201,
+        )
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 
@@ -128,6 +135,22 @@ def get_order_details(request, order_id):
         if not rows:
             return JsonResponse({"error": "Order not found"}, status=404)
         return JsonResponse({"order_details": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_user_orders(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    user_id = request.GET.get("user_id")
+    if not user_id:
+        return JsonResponse({"error": "user_id is required"}, status=400)
+
+    try:
+        rows = NutritionRepository.list_orders_by_user(user_id)
+        return JsonResponse({"orders": rows}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 
