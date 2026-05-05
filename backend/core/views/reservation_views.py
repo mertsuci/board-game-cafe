@@ -1,9 +1,11 @@
 import json
+from datetime import datetime, timedelta
 
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from core.repositories.reservation_repo import ReservationRepository
+from core.repositories.customer_repo import CustomerRepository
 
 
 @csrf_exempt
@@ -140,6 +142,16 @@ def create_session_and_book_slot(request):
         if active_reservation_count >= 6:
             return JsonResponse({"error": "Customer has reached the maximum of 6 active reservations"}, status=409)
 
+        max_days = CustomerRepository.get_reservation_window_days(customer_id)
+        requested_date = datetime.strptime(slot_date, "%Y-%m-%d").date()
+        if requested_date > datetime.now().date() + timedelta(days=max_days):
+            return JsonResponse(
+                {
+                    "error": f"Your current tier allows reservations up to {max_days} days ahead. Upgrade your tier to book further in advance."
+                },
+                status=409,
+            )
+
         available_tables = ReservationRepository.list_available_tables(
             branch_id,
             slot_date=slot_date,
@@ -189,6 +201,13 @@ def create_session_and_book_slot(request):
 
         if target_game_id is not None:
             ReservationRepository.attach_first_available_game_copy(session_id, branch_id, target_game_id)
+
+        CustomerRepository.add_loyalty_points(
+            customer_id,
+            CustomerRepository.RESERVATION_POINTS,
+            "Reservation Created",
+            f"Booked session #{session_id}",
+        )
 
         return JsonResponse({"message": "Session created and booked", "session_id": session_id}, status=201)
     except Exception as error:
@@ -278,6 +297,37 @@ def attach_game_copy_to_session(request):
 
         affected = ReservationRepository.attach_game_copy_to_session(session_id, game_id, copy_id)
         return JsonResponse({"message": "Game copy attached to session", "affected_rows": affected}, status=201)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def reserve_game_for_session(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+        session_id = data.get("session_id")
+        branch_id = data.get("branch_id")
+        game_id = data.get("game_id")
+
+        if None in [session_id, branch_id, game_id]:
+            return JsonResponse({"error": "session_id, branch_id, and game_id are required"}, status=400)
+
+        affected = ReservationRepository.attach_first_available_game_copy(session_id, branch_id, game_id)
+        if affected == 0:
+            from core.repositories.game_repo import GameRepository
+
+            return JsonResponse(
+                {
+                    "error": "Selected game is not currently available",
+                    "suggestions": GameRepository.suggest_similar_games(game_id, branch_id),
+                },
+                status=409,
+            )
+
+        return JsonResponse({"message": "Game reserved for session", "affected_rows": affected}, status=201)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

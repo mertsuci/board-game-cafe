@@ -141,10 +141,14 @@ def _seed_default_data(cursor):
             """,
             [
                 (1, "Bronze", 0, False, 0),
-                (2, "Silver", 250, False, 5),
-                (3, "Gold", 750, True, 10),
+                (2, "Silver", 250, False, 25),
+                (3, "Gold", 750, True, 50),
             ],
         )
+    else:
+        cursor.execute("UPDATE LOYALITY_TIER SET discount_rate = 0 WHERE tier_name = 'Bronze'")
+        cursor.execute("UPDATE LOYALITY_TIER SET discount_rate = 25 WHERE tier_name = 'Silver'")
+        cursor.execute("UPDATE LOYALITY_TIER SET discount_rate = 50 WHERE tier_name = 'Gold'")
 
     cursor.execute("UPDATE CUSTOMER SET tier_id = 1 WHERE tier_id IS NULL")
 

@@ -19,6 +19,7 @@ from .reservation_views import (
 	list_all_game_copies,
 	list_session_game_copies,
 	attach_game_copy_to_session,
+	reserve_game_for_session,
 	update_game_copy_state,
 	update_session_status,
 )

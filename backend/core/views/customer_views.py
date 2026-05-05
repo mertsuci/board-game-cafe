@@ -13,7 +13,14 @@ def list_customers(request):
 
     try:
         customers = CustomerRepository.list_customers()
-        return JsonResponse({"customers": customers}, status=200)
+        return JsonResponse(
+            {
+                "customers": customers,
+                "tier_distribution": CustomerRepository.get_customer_tier_distribution(),
+                "top_customers": CustomerRepository.get_top_customers(),
+            },
+            status=200,
+        )
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

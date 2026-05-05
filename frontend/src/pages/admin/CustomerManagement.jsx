@@ -6,6 +6,8 @@ import { apiRequest } from '../../lib/api';
 
 const CustomerManagement = () => {
   const [customers, setCustomers] = useState([]);
+  const [tierDistribution, setTierDistribution] = useState([]);
+  const [topCustomers, setTopCustomers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -16,6 +18,8 @@ const CustomerManagement = () => {
       try {
         const data = await apiRequest('/admin/customers/');
         setCustomers(data.customers || []);
+        setTierDistribution(data.tier_distribution || []);
+        setTopCustomers(data.top_customers || []);
       } catch (error) {
         setMessage(error.message);
       }
@@ -83,6 +87,35 @@ const CustomerManagement = () => {
             {message}
           </div>
         ) : null}
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="glass-panel rounded-3xl p-6">
+            <h2 className="text-xl font-semibold text-white mb-4">Tier Distribution</h2>
+            <div className="space-y-3">
+              {tierDistribution.map((row) => (
+                <div key={row.tier_name} className="rounded-2xl bg-slate-800 p-4 flex items-center justify-between">
+                  <p className="text-white font-medium">{row.tier_name}</p>
+                  <p className="text-slate-300">{row.customer_count} customers</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="glass-panel rounded-3xl p-6">
+            <h2 className="text-xl font-semibold text-white mb-4">Top 3 Loyalty Customers</h2>
+            <div className="space-y-3">
+              {topCustomers.map((customer, index) => (
+                <div key={customer.user_id} className="rounded-2xl bg-slate-800 p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-white font-medium">{index + 1}. {customer.full_name}</p>
+                    <p className="text-sm text-slate-400">{customer.tier_name || 'Bronze'}</p>
+                  </div>
+                  <p className="text-emerald-400 font-semibold">{customer.loyality_point} pts</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
 
         <div className="glass-panel rounded-3xl overflow-hidden">
           <div className="overflow-x-auto">
@@ -172,6 +205,10 @@ const CustomerManagement = () => {
               <div className="metric-card rounded-2xl bg-slate-800 p-4">
                 <p className="text-slate-400 text-sm">Tier</p>
                 <p className="text-2xl font-bold text-white">{selectedCustomer.tier_name || 'Bronze'}</p>
+              </div>
+              <div className="metric-card rounded-2xl bg-slate-800 p-4">
+                <p className="text-slate-400 text-sm">Last Charged Total</p>
+                <p className="text-2xl font-bold text-white">{Number(selectedCustomer.latest_bill_total || 0).toFixed(2)} TL</p>
               </div>
             </div>
 

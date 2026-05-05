@@ -1,4 +1,5 @@
 from core.database.db_manager import execute_read, execute_write
+from core.repositories.customer_repo import CustomerRepository
 
 
 class NutritionRepository:
@@ -154,4 +155,16 @@ class NutritionRepository:
             SET o.total_price = COALESCE(calc.total, 0)
             WHERE o.order_id = %s
         """
-        return execute_write(sql, [order_id, order_id])
+        affected = execute_write(sql, [order_id, order_id])
+        order_rows = execute_read("SELECT user_id, total_price, order_status FROM ORDER_ENTITY WHERE order_id = %s", [order_id])
+        if order_rows and order_rows[0]["order_status"] == "created":
+            order = order_rows[0]
+            earned_points = max(int(float(order["total_price"] or 0) // 20), 1)
+            CustomerRepository.add_loyalty_points(
+                order["user_id"],
+                earned_points,
+                "Food Order",
+                f"Placed order #{order_id}",
+            )
+            execute_write("UPDATE ORDER_ENTITY SET order_status = %s WHERE order_id = %s", ["placed", order_id])
+        return affected

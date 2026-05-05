@@ -1,6 +1,7 @@
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from core.repositories.customer_repo import CustomerRepository
 from core.repositories.game_repo import GameRepository
 
 
@@ -50,6 +51,7 @@ def rate_game(request):
 
     try:
         import json
+        from core.database.db_manager import execute_read
 
         data = json.loads(request.body)
         game_id = data.get("game_id")
@@ -60,7 +62,18 @@ def rate_game(request):
         if None in [game_id, user_id, rating]:
             return JsonResponse({"error": "game_id, user_id, and rating are required"}, status=400)
 
+        prior_rating = execute_read(
+            "SELECT rating FROM GAME_RATING WHERE game_id = %s AND user_id = %s",
+            [game_id, user_id],
+        )
         affected = GameRepository.upsert_rating(game_id, user_id, rating, comment)
+        if not prior_rating:
+            CustomerRepository.add_loyalty_points(
+                user_id,
+                CustomerRepository.RATING_POINTS,
+                "Game Rating",
+                f"Rated game #{game_id}",
+            )
         return JsonResponse({"message": "Rating saved", "affected_rows": affected}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)

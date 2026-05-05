@@ -59,24 +59,6 @@ const CheckinCheckout = () => {
     return Number(fees.table_fee || 0) + Number(fees.food_beverage_fee || 0) + Number(fees.damage_fee || 0);
   }, [fees]);
 
-  const saveFees = async () => {
-    try {
-      await apiRequest('/checkout/fees/', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          session_id: selectedSession.session_id,
-          table_fee: Number(fees.table_fee || 0),
-          food_beverage_fee: Number(fees.food_beverage_fee || 0),
-          damage_fee: Number(fees.damage_fee || 0),
-        }),
-      });
-      setMessage('Fees updated successfully.');
-      await loadReservations();
-    } catch (error) {
-      setMessage(error.message);
-    }
-  };
-
   const updateStatus = async (status) => {
     try {
       await apiRequest('/sessions/status/', {
@@ -243,16 +225,9 @@ const CheckinCheckout = () => {
                     ['food_beverage_fee', 'Food Fee'],
                     ['damage_fee', 'Damage Fee'],
                   ].map(([key, label]) => (
-                    <div key={key}>
-                      <label className="block text-sm font-medium text-slate-300 mb-2">{label}</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={fees[key]}
-                        onChange={(e) => setFees((current) => ({ ...current, [key]: e.target.value }))}
-                        className="w-full rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-white"
-                      />
+                    <div key={key} className="rounded-lg bg-slate-800 p-4">
+                      <p className="text-sm text-slate-400">{label}</p>
+                      <p className="mt-2 text-2xl font-bold text-white">{Number(fees[key] || 0).toFixed(2)} TL</p>
                     </div>
                   ))}
                 </div>
@@ -300,9 +275,6 @@ const CheckinCheckout = () => {
                   <div className="flex gap-3">
                     <button onClick={attachIncident} className="rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-500">
                       Save Incident
-                    </button>
-                    <button onClick={saveFees} className="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-500">
-                      Save Fees
                     </button>
                     {selectedSession.session_status !== 'checked-in' ? (
                       <button onClick={() => updateStatus('checked-in')} className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-500">

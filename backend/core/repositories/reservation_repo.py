@@ -358,10 +358,15 @@ class ReservationRepository:
                 t.number_of_people,
                 b.name AS branch_name,
                 sb.session_id,
-                ss.status AS session_status
+                ss.status AS session_status,
+                COALESCE(se.table_fee, 0) AS table_fee,
+                COALESCE(se.food_beverage_fee, 0) AS food_beverage_fee,
+                COALESCE(se.damage_fee, 0) AS damage_fee,
+                COALESCE(se.table_fee, 0) + COALESCE(se.food_beverage_fee, 0) + COALESCE(se.damage_fee, 0) AS total_fee
             FROM TIME_SLOT t
             JOIN BRANCH b ON b.branch_id = t.branch_id
             {join_clause}
+            LEFT JOIN SESSION se ON se.session_id = sb.session_id
             LEFT JOIN SESSION_STATUS ss ON ss.session_id = sb.session_id
             WHERE t.user_id = %s
             ORDER BY t.date, t.start_hour
@@ -398,11 +403,16 @@ class ReservationRepository:
                 b.name AS branch_name,
                 s.full_name AS customer_name,
                 sb.session_id,
-                ss.status AS session_status
+                ss.status AS session_status,
+                COALESCE(se.table_fee, 0) AS table_fee,
+                COALESCE(se.food_beverage_fee, 0) AS food_beverage_fee,
+                COALESCE(se.damage_fee, 0) AS damage_fee,
+                COALESCE(se.table_fee, 0) + COALESCE(se.food_beverage_fee, 0) + COALESCE(se.damage_fee, 0) AS total_fee
             FROM TIME_SLOT t
             JOIN BRANCH b ON b.branch_id = t.branch_id
             JOIN STAFF s ON s.user_id = t.user_id
             {join_clause}
+            LEFT JOIN SESSION se ON se.session_id = sb.session_id
             LEFT JOIN SESSION_STATUS ss ON ss.session_id = sb.session_id
             WHERE 1=1
         """

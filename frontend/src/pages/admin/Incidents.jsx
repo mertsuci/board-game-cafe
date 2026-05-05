@@ -34,6 +34,32 @@ const Incidents = () => {
 
   const totalRepairCost = filteredIncidents.reduce((sum, incident) => sum + Number(incident.fee || 0), 0);
 
+  const removeIncident = async (incident) => {
+    try {
+      await apiRequest('/checkout/incident/delete/', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          session_id: incident.session_id,
+          game_id: incident.game_id,
+          copy_id: incident.copy_id,
+        }),
+      });
+      setIncidents((current) =>
+        current.filter(
+          (row) =>
+            !(
+              row.session_id === incident.session_id &&
+              row.game_id === incident.game_id &&
+              row.copy_id === incident.copy_id
+            ),
+        ),
+      );
+      setMessage('Incident removed and totals updated.');
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-8">
@@ -93,6 +119,12 @@ const Incidents = () => {
                 <div className="text-right">
                   <p className="text-slate-400 text-sm">Fee</p>
                   <p className="text-2xl font-bold text-red-400">{Number(incident.fee || 0).toFixed(2)} TL</p>
+                  <button
+                    onClick={() => removeIncident(incident)}
+                    className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+                  >
+                    Remove
+                  </button>
                 </div>
               </div>
             </div>

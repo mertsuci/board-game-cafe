@@ -99,7 +99,10 @@ export default function Tournaments() {
 
             <div className="mt-5 flex items-center justify-between">
               <div>
-                <span className="text-white font-medium">{Number(tournament.entry_fee).toFixed(2)} TL entry fee</span>
+                <span className="text-white font-medium">{Number(tournament.discounted_entry_fee ?? tournament.entry_fee).toFixed(2)} TL entry fee</span>
+                {Number(tournament.discounted_entry_fee ?? tournament.entry_fee) !== Number(tournament.entry_fee) ? (
+                  <p className="text-xs text-slate-400 mt-1 line-through">{Number(tournament.entry_fee).toFixed(2)} TL standard fee</p>
+                ) : null}
                 <p className="text-xs text-slate-400 mt-1">
                   {tournament.registered_count}/{tournament.max_participant} registered • {tournament.spots_left} spots left
                 </p>

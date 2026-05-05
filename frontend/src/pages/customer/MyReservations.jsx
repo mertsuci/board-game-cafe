@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Clock, MapPin, Users, Trash2 } from 'lucide-react';
+import { Calendar, Clock, MapPin, Users, Trash2, Search } from 'lucide-react';
 
 import { apiRequest, getCurrentUser } from '../../lib/api';
 
@@ -8,6 +8,9 @@ const MyReservations = () => {
   const [reservations, setReservations] = useState([]);
   const [sessionGames, setSessionGames] = useState({});
   const [ratingDrafts, setRatingDrafts] = useState({});
+  const [availableGames, setAvailableGames] = useState({});
+  const [gameSearch, setGameSearch] = useState({});
+  const [selectedGameId, setSelectedGameId] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState('');
 
@@ -69,15 +72,15 @@ const MyReservations = () => {
   };
 
   const loadSessionGames = async (sessionId) => {
-    if (!sessionId || sessionGames[sessionId]) return;
+    if (!sessionId) return;
     try {
       const data = await apiRequest(`/session-game-copies/${sessionId}/?user_id=${currentUser.id}`);
       setSessionGames((current) => ({ ...current, [sessionId]: data.game_copies || [] }));
       setRatingDrafts((current) => {
         const next = { ...current };
         (data.game_copies || []).forEach((game) => {
-          next[`${sessionId}-${game.game_id}`] = {
-            rating: game.user_rating || 5,
+          next[`${sessionId}-${game.game_id}-${game.copy_id}`] = {
+            rating: game.user_rating ?? '',
             comment: game.user_comment || '',
           };
         });
@@ -88,9 +91,53 @@ const MyReservations = () => {
     }
   };
 
-  const saveRating = async (sessionId, gameId) => {
-    const draft = ratingDrafts[`${sessionId}-${gameId}`];
-    if (!draft) return;
+  const loadAvailableGames = async (sessionId, branchId, search = '') => {
+    try {
+      const params = new URLSearchParams({ branch_id: String(branchId), availability: 'available' });
+      if (search) params.set('search', search);
+      const data = await apiRequest(`/games/?${params.toString()}`);
+      setAvailableGames((current) => ({ ...current, [sessionId]: data.games || [] }));
+    } catch (error) {
+      setMessage(error.message);
+    }
+  };
+
+  const addGameToSession = async (reservation) => {
+    const gameId = selectedGameId[reservation.session_id];
+    if (!gameId) {
+      setMessage('Choose a game to reserve for this session.');
+      return;
+    }
+
+    try {
+      await apiRequest('/session-games/reserve/', {
+        method: 'POST',
+        body: JSON.stringify({
+          session_id: reservation.session_id,
+          branch_id: reservation.branch_id,
+          game_id: Number(gameId),
+        }),
+      });
+      await loadSessionGames(reservation.session_id);
+      await loadAvailableGames(reservation.session_id, reservation.branch_id, gameSearch[reservation.session_id] || '');
+      setMessage('Additional game reserved for this session.');
+    } catch (error) {
+      setMessage(error.message);
+      try {
+        const suggestions = await apiRequest(`/games/suggestions/?game_id=${gameId}&branch_id=${reservation.branch_id}`);
+        setAvailableGames((current) => ({ ...current, [reservation.session_id]: suggestions.suggestions || [] }));
+      } catch {
+        // keep original message
+      }
+    }
+  };
+
+  const saveRating = async (sessionId, gameId, copyId) => {
+    const draft = ratingDrafts[`${sessionId}-${gameId}-${copyId}`];
+    if (!draft || draft.rating === '') {
+      setMessage('Select a rating before saving.');
+      return;
+    }
 
     try {
       await apiRequest('/games/rating/', {
@@ -153,22 +200,75 @@ const MyReservations = () => {
           <Users size={16} className="text-slate-400" />
           {reservation.number_of_people} people
         </div>
+        <div className="flex items-center gap-2 text-slate-300">
+          <span>Table Fee:</span>
+          <span className="font-medium text-white">{Number(reservation.table_fee || 0).toFixed(2)} TL</span>
+        </div>
+        <div className="flex items-center gap-2 text-slate-300">
+          <span>Food Fee:</span>
+          <span className="font-medium text-white">{Number(reservation.food_beverage_fee || 0).toFixed(2)} TL</span>
+        </div>
+        <div className="flex items-center gap-2 text-slate-300">
+          <span>Auto table fee ({reservation.number_of_people} x 75):</span>
+          <span className="font-medium text-white">
+            {(Number(reservation.number_of_people || 0) * 75).toFixed(2)} TL
+          </span>
+        </div>
       </div>
 
       {reservation.session_id ? (
         <div className="mt-5 border-t border-slate-700 pt-4">
-          <button
-            onClick={() => loadSessionGames(reservation.session_id)}
-            className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-600"
-          >
-            {sessionGames[reservation.session_id] ? 'Refresh Reserved Games' : 'Load Reserved Games'}
-          </button>
+          <div className="flex flex-col gap-3 lg:flex-row">
+            <button
+              onClick={() => loadSessionGames(reservation.session_id)}
+              className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-600"
+            >
+              {sessionGames[reservation.session_id] ? 'Refresh Reserved Games' : 'Load Reserved Games'}
+            </button>
+            {allowCancel ? (
+              <>
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-3 text-slate-400" size={16} />
+                  <input
+                    type="text"
+                    value={gameSearch[reservation.session_id] || ''}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setGameSearch((current) => ({ ...current, [reservation.session_id]: value }));
+                      loadAvailableGames(reservation.session_id, reservation.branch_id, value);
+                    }}
+                    onFocus={() => loadAvailableGames(reservation.session_id, reservation.branch_id, gameSearch[reservation.session_id] || '')}
+                    placeholder="Search another game by name..."
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 pl-10 pr-4 py-2 text-white"
+                  />
+                </div>
+                <select
+                  value={selectedGameId[reservation.session_id] || ''}
+                  onChange={(e) => setSelectedGameId((current) => ({ ...current, [reservation.session_id]: e.target.value }))}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                >
+                  <option value="">Select game</option>
+                  {(availableGames[reservation.session_id] || []).map((game) => (
+                    <option key={game.game_id} value={game.game_id}>
+                      {game.name} • {game.genre || 'General'}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => addGameToSession(reservation)}
+                  className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
+                >
+                  Reserve Game
+                </button>
+              </>
+            ) : null}
+          </div>
 
           {sessionGames[reservation.session_id]?.length ? (
             <div className="mt-4 space-y-3">
               {sessionGames[reservation.session_id].map((game) => {
-                const draftKey = `${reservation.session_id}-${game.game_id}`;
-                const draft = ratingDrafts[draftKey] || { rating: 5, comment: '' };
+                const draftKey = `${reservation.session_id}-${game.game_id}-${game.copy_id}`;
+                const draft = ratingDrafts[draftKey] || { rating: '', comment: '' };
                 return (
                   <div key={`${reservation.session_id}-${game.game_id}-${game.copy_id}`} className="rounded-2xl bg-slate-800 p-4">
                     <p className="font-medium text-white">
@@ -178,7 +278,7 @@ const MyReservations = () => {
                     {!allowCancel ? (
                       <div className="mt-4 grid grid-cols-1 md:grid-cols-[140px_1fr_auto] gap-3">
                         <select
-                          value={draft.rating}
+                          value={draft.rating === '' ? '' : String(draft.rating)}
                           onChange={(e) => setRatingDrafts((current) => ({
                             ...current,
                             [draftKey]: {
@@ -188,6 +288,7 @@ const MyReservations = () => {
                           }))}
                           className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                         >
+                          <option value="">Select rating</option>
                           {[1, 2, 3, 4, 5].map((rating) => (
                             <option key={rating} value={rating}>{rating} / 5</option>
                           ))}
@@ -206,7 +307,7 @@ const MyReservations = () => {
                           className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                         />
                         <button
-                          onClick={() => saveRating(reservation.session_id, game.game_id)}
+                          onClick={() => saveRating(reservation.session_id, game.game_id, game.copy_id)}
                           className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
                         >
                           Save Rating

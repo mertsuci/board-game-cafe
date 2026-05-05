@@ -16,6 +16,7 @@ const TableReservation = () => {
   const currentUser = getCurrentUser();
   const [branches, setBranches] = useState([]);
   const [tables, setTables] = useState([]);
+  const [profile, setProfile] = useState(null);
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
@@ -31,8 +32,13 @@ const TableReservation = () => {
   useEffect(() => {
     const loadBranches = async () => {
       try {
-        const data = await apiRequest('/branches/');
+        const requests = [apiRequest('/branches/')];
+        if (currentUser?.id) {
+          requests.push(apiRequest(`/loyalty/${currentUser.id}/`));
+        }
+        const [data, loyaltyData] = await Promise.all(requests);
         setBranches(data.branches || []);
+        setProfile(loyaltyData?.profile || null);
         if (data.branches?.length) {
           setSelectedBranch(String(data.branches[0].branch_id));
         }
@@ -95,6 +101,17 @@ const TableReservation = () => {
   );
 
   const selectedTimeSlot = TIME_SLOTS.find((slot) => slot.label === selectedTime);
+  const reservationWindowDays = useMemo(() => {
+    const tierName = profile?.tier_name || 'Bronze';
+    if (tierName === 'Gold') return 21;
+    if (tierName === 'Silver') return 14;
+    return 7;
+  }, [profile]);
+  const maxReservationDate = useMemo(() => {
+    const value = new Date();
+    value.setDate(value.getDate() + reservationWindowDays);
+    return value.toISOString().split('T')[0];
+  }, [reservationWindowDays]);
   const filteredGames = useMemo(
     () =>
       games.filter((game) => game.name.toLowerCase().includes(gameSearch.toLowerCase())),
@@ -156,7 +173,10 @@ const TableReservation = () => {
       <section className="hero-panel glass-panel rounded-[2rem] p-8">
         <p className="text-xs uppercase tracking-[0.28em] text-cyan-300/80">Book A Session</p>
         <h1 className="mt-3 text-4xl font-bold text-white">Reserve your table before the good boards disappear.</h1>
-        <p className="mt-4 max-w-2xl text-slate-300">Pick a branch, choose a timeslot, and set your party size. Session fees are calculated directly from your booking.</p>
+        <p className="mt-4 max-w-2xl text-slate-300">
+          Pick a branch, choose a timeslot, and set your party size. Session fees are calculated directly from your booking.
+          {` ${profile?.tier_name || 'Bronze'} members can currently book up to ${reservationWindowDays} days ahead.`}
+        </p>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -190,6 +210,7 @@ const TableReservation = () => {
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
                 min={new Date().toISOString().split('T')[0]}
+                max={maxReservationDate}
                 className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white"
               />
             </div>
