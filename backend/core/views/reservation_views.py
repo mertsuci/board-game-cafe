@@ -167,9 +167,14 @@ def create_session_and_book_slot(request):
 
         target_game_id = suggested_game_id or preferred_game_id
         if target_game_id is not None:
-            available_copies = ReservationRepository.list_game_copies_by_branch(branch_id, only_available=True)
-            matching_copy = next((copy for copy in available_copies if int(copy["game_id"]) == int(target_game_id)), None)
-            if not matching_copy and preferred_game_id:
+            game_available = ReservationRepository.slot_has_game_availability(
+                branch_id,
+                target_game_id,
+                slot_date,
+                start_hour,
+                end_hour,
+            )
+            if not game_available and preferred_game_id:
                 from core.repositories.game_repo import GameRepository
 
                 suggestions = GameRepository.suggest_similar_games(preferred_game_id, branch_id)
@@ -254,6 +259,27 @@ def list_game_copies_by_branch(request):
 
 
 @csrf_exempt
+def list_available_games_for_session(request):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    session_id = request.GET.get("session_id")
+    branch_id = request.GET.get("branch_id")
+    if not session_id or not branch_id:
+        return JsonResponse({"error": "session_id and branch_id are required"}, status=400)
+
+    try:
+        rows = ReservationRepository.list_available_games_for_session(
+            session_id=session_id,
+            branch_id=branch_id,
+            search=request.GET.get("search"),
+        )
+        return JsonResponse({"games": rows}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
 def list_all_game_copies(request):
     if request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
@@ -327,7 +353,7 @@ def reserve_game_for_session(request):
                 status=409,
             )
 
-        return JsonResponse({"message": "Game reserved for session", "affected_rows": affected}, status=201)
+        return JsonResponse({"message": "Current game updated for session", "affected_rows": affected}, status=201)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

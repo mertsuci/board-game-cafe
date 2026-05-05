@@ -47,6 +47,7 @@ urlpatterns = [
     path('api/game-copies/', views.list_game_copies_by_branch),
     path('api/admin/game-copies/', views.list_all_game_copies),
     path('api/session-game-copies/', views.attach_game_copy_to_session),
+    path('api/session-games/available/', views.list_available_games_for_session),
     path('api/session-games/reserve/', views.reserve_game_for_session),
     path('api/session-game-copies/<int:session_id>/', views.list_session_game_copies),
     path('api/game-copies/state/', views.update_game_copy_state),

@@ -1,3 +1,5 @@
+import { pushToast } from './toast';
+
 export const API_BASE_URL = 'http://localhost:8000/api';
 
 export async function apiRequest(path, options = {}) {
@@ -17,7 +19,9 @@ export async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    throw new Error(data.error || 'Request failed');
+    const message = data.error || 'Request failed';
+    pushToast(message, 'error');
+    throw new Error(message);
   }
 
   return data;

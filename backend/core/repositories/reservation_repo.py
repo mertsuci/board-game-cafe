@@ -1,3 +1,5 @@
+from django.db import connection, transaction
+
 from core.database.db_manager import execute_read, execute_write
 
 
@@ -13,6 +15,14 @@ class ReservationRepository:
         """
         rows = execute_read(sql, [table_name, column_name])
         return rows[0]["column_count"] > 0
+
+    @staticmethod
+    def _session_history_enabled():
+        return (
+            ReservationRepository._table_has_column("SESSION_USE_COPY", "is_current")
+            and ReservationRepository._table_has_column("SESSION_USE_COPY", "reserved_at")
+            and ReservationRepository._table_has_column("SESSION_USE_COPY", "released_at")
+        )
 
     @staticmethod
     def list_tables_by_branch(branch_id):
@@ -206,42 +216,38 @@ class ReservationRepository:
 
     @staticmethod
     def delete_reservation(customer_id, session_id):
-        slot_sql = """
-            SELECT t.start_hour, t.end_hour, t.date, t.branch_id, t.table_id
-            FROM SESSION_BOOK_SLOT sb
-            JOIN TIME_SLOT t
-              ON t.start_hour = sb.start_hour
-             AND t.end_hour = sb.end_hour
-             AND t.date = sb.date
-            WHERE sb.session_id = %s
-            LIMIT 1
-        """
-        slots = execute_read(slot_sql, [session_id])
-        if not slots:
+        slot = ReservationRepository.get_session_slot(session_id)
+        if not slot or int(slot["user_id"]) != int(customer_id):
             return 0
 
-        slot = slots[0]
-        delete_slot_sql = """
-            DELETE FROM TIME_SLOT
-            WHERE start_hour = %s
-              AND end_hour = %s
-              AND date = %s
-              AND branch_id = %s
-              AND table_id = %s
-              AND user_id = %s
-            LIMIT 1
-        """
-        return execute_write(
-            delete_slot_sql,
-            [
-                slot["start_hour"],
-                slot["end_hour"],
-                slot["date"],
-                slot["branch_id"],
-                slot["table_id"],
-                customer_id,
-            ],
-        )
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM GAME_CREATE_INCIDENT WHERE session_id = %s", [session_id])
+                cursor.execute("DELETE FROM SESSION_USE_COPY WHERE session_id = %s", [session_id])
+                cursor.execute("DELETE FROM SESSION_STATUS WHERE session_id = %s", [session_id])
+                cursor.execute("DELETE FROM SESSION_BOOK_SLOT WHERE session_id = %s", [session_id])
+                cursor.execute("DELETE FROM SESSION WHERE session_id = %s", [session_id])
+                cursor.execute(
+                    """
+                    DELETE FROM TIME_SLOT
+                    WHERE start_hour = %s
+                      AND end_hour = %s
+                      AND date = %s
+                      AND branch_id = %s
+                      AND table_id = %s
+                      AND user_id = %s
+                    LIMIT 1
+                    """,
+                    [
+                        slot["start_hour"],
+                        slot["end_hour"],
+                        slot["date"],
+                        slot["branch_id"],
+                        slot["table_id"],
+                        customer_id,
+                    ],
+                )
+                return cursor.rowcount
 
     @staticmethod
     def list_game_copies_by_branch(branch_id, only_available=True):
@@ -256,6 +262,155 @@ class ReservationRepository:
             sql += " AND gc.is_available = TRUE"
         sql += " ORDER BY g.name, gc.copy_id"
         return execute_read(sql, params)
+
+    @staticmethod
+    def get_session_slot(session_id):
+        join_clause = """
+            LEFT JOIN SESSION_BOOK_SLOT sb
+                ON sb.start_hour = t.start_hour
+               AND sb.end_hour = t.end_hour
+               AND sb.date = t.date
+        """
+        if ReservationRepository._table_has_column("SESSION_BOOK_SLOT", "branch_id"):
+            join_clause = """
+                LEFT JOIN SESSION_BOOK_SLOT sb
+                    ON sb.start_hour = t.start_hour
+                   AND sb.end_hour = t.end_hour
+                   AND sb.date = t.date
+                   AND sb.branch_id = t.branch_id
+                   AND sb.table_id = t.table_id
+            """
+
+        sql = f"""
+            SELECT
+                sb.session_id,
+                t.start_hour,
+                t.end_hour,
+                t.date,
+                t.branch_id,
+                t.table_id,
+                t.user_id,
+                t.number_of_people
+            FROM TIME_SLOT t
+            {join_clause}
+            WHERE sb.session_id = %s
+            LIMIT 1
+        """
+        rows = execute_read(sql, [session_id])
+        return rows[0] if rows else None
+
+    @staticmethod
+    def find_available_game_copy_for_slot(branch_id, game_id, slot_date, start_hour, end_hour, exclude_session_id=None):
+        session_history_sql = "AND conflict_suc.is_current = TRUE" if ReservationRepository._session_history_enabled() else ""
+        params = [branch_id, game_id]
+        exclude_sql = ""
+        if exclude_session_id is not None:
+            exclude_sql = " AND conflict_suc.session_id <> %s"
+            params.append(exclude_session_id)
+        params.extend([slot_date, start_hour, end_hour])
+        join_guard_sql = ""
+        if ReservationRepository._table_has_column("SESSION_BOOK_SLOT", "branch_id"):
+            join_guard_sql = """
+                   AND conflict_t.branch_id = conflict_sb.branch_id
+                   AND conflict_t.table_id = conflict_sb.table_id
+            """
+
+        sql = f"""
+            SELECT gc.game_id, gc.copy_id
+            FROM GAME_COPY gc
+            WHERE gc.branch_id = %s
+              AND gc.game_id = %s
+              AND gc.is_available = TRUE
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM SESSION_USE_COPY conflict_suc
+                  JOIN SESSION_BOOK_SLOT conflict_sb
+                    ON conflict_sb.session_id = conflict_suc.session_id
+                  JOIN TIME_SLOT conflict_t
+                    ON conflict_t.start_hour = conflict_sb.start_hour
+                   AND conflict_t.end_hour = conflict_sb.end_hour
+                   AND conflict_t.date = conflict_sb.date
+                   {join_guard_sql}
+                  LEFT JOIN SESSION_STATUS conflict_ss
+                    ON conflict_ss.session_id = conflict_suc.session_id
+                  WHERE conflict_suc.game_id = gc.game_id
+                    AND conflict_suc.copy_id = gc.copy_id
+                    {session_history_sql}
+                    {exclude_sql}
+                    AND conflict_t.date = %s
+                    AND NOT (conflict_t.end_hour <= %s OR conflict_t.start_hour >= %s)
+                    AND COALESCE(conflict_ss.status, 'booked') <> 'completed'
+              )
+            ORDER BY gc.copy_id
+            LIMIT 1
+        """
+        return execute_read(sql, params)
+
+    @staticmethod
+    def list_available_games_for_session(session_id, branch_id, search=None):
+        slot = ReservationRepository.get_session_slot(session_id)
+        if not slot:
+            return []
+
+        params = [branch_id, slot["date"], slot["start_hour"], slot["end_hour"], session_id]
+        search_sql = ""
+        if search:
+            search_sql = " AND g.name LIKE %s"
+            params.append(f"%{search}%")
+
+        session_history_sql = "AND suc.is_current = TRUE" if ReservationRepository._session_history_enabled() else ""
+        join_guard_sql = ""
+        if ReservationRepository._table_has_column("SESSION_BOOK_SLOT", "branch_id"):
+            join_guard_sql = """
+                   AND t.branch_id = sb.branch_id
+                   AND t.table_id = sb.table_id
+            """
+
+        sql = f"""
+            SELECT DISTINCT
+                g.game_id,
+                g.name,
+                g.genre,
+                g.player_count_range,
+                g.avg_play_time,
+                g.description,
+                g.complexity_rate
+            FROM GAME g
+            JOIN GAME_COPY gc
+              ON gc.game_id = g.game_id
+            WHERE gc.branch_id = %s
+              AND gc.is_available = TRUE
+              {search_sql}
+              AND EXISTS (
+                  SELECT 1
+                  FROM GAME_COPY branch_copy
+                  WHERE branch_copy.game_id = g.game_id
+                    AND branch_copy.branch_id = gc.branch_id
+                    AND branch_copy.is_available = TRUE
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM SESSION_USE_COPY suc
+                        JOIN SESSION_BOOK_SLOT sb
+                          ON sb.session_id = suc.session_id
+                        JOIN TIME_SLOT t
+                          ON t.start_hour = sb.start_hour
+                         AND t.end_hour = sb.end_hour
+                         AND t.date = sb.date
+                         {join_guard_sql}
+                        LEFT JOIN SESSION_STATUS ss
+                          ON ss.session_id = suc.session_id
+                        WHERE suc.game_id = branch_copy.game_id
+                          AND suc.copy_id = branch_copy.copy_id
+                          {session_history_sql}
+                          AND suc.session_id <> %s
+                          AND t.date = %s
+                          AND NOT (t.end_hour <= %s OR t.start_hour >= %s)
+                          AND COALESCE(ss.status, 'booked') <> 'completed'
+                    )
+              )
+            ORDER BY g.name
+        """
+        return execute_read(sql, [branch_id, *([] if not search else [f"%{search}%"]), session_id, slot["date"], slot["start_hour"], slot["end_hour"]])
 
     @staticmethod
     def list_all_game_copies(branch_id=None):
@@ -284,49 +439,104 @@ class ReservationRepository:
 
     @staticmethod
     def list_session_game_copies(session_id):
-        sql = """
-            SELECT
-                suc.session_id,
-                suc.game_id,
-                suc.copy_id,
-                gc.branch_id,
-                gc.`condition` AS `condition`,
-                gc.is_available,
-                g.name AS game_name
-            FROM SESSION_USE_COPY suc
-            JOIN GAME_COPY gc
-              ON gc.game_id = suc.game_id
-             AND gc.copy_id = suc.copy_id
-            JOIN GAME g ON g.game_id = suc.game_id
-            WHERE suc.session_id = %s
-            ORDER BY g.name, suc.copy_id
-        """
+        if ReservationRepository._session_history_enabled():
+            sql = """
+                SELECT
+                    suc.session_id,
+                    suc.game_id,
+                    suc.copy_id,
+                    suc.is_current,
+                    suc.reserved_at,
+                    suc.released_at,
+                    gc.branch_id,
+                    gc.`condition` AS `condition`,
+                    gc.is_available,
+                    g.name AS game_name
+                FROM SESSION_USE_COPY suc
+                JOIN GAME_COPY gc
+                  ON gc.game_id = suc.game_id
+                 AND gc.copy_id = suc.copy_id
+                JOIN GAME g ON g.game_id = suc.game_id
+                WHERE suc.session_id = %s
+                ORDER BY suc.is_current DESC, COALESCE(suc.released_at, suc.reserved_at) DESC, g.name, suc.copy_id
+            """
+        else:
+            sql = """
+                SELECT
+                    suc.session_id,
+                    suc.game_id,
+                    suc.copy_id,
+                    TRUE AS is_current,
+                    NULL AS reserved_at,
+                    NULL AS released_at,
+                    gc.branch_id,
+                    gc.`condition` AS `condition`,
+                    gc.is_available,
+                    g.name AS game_name
+                FROM SESSION_USE_COPY suc
+                JOIN GAME_COPY gc
+                  ON gc.game_id = suc.game_id
+                 AND gc.copy_id = suc.copy_id
+                JOIN GAME g ON g.game_id = suc.game_id
+                WHERE suc.session_id = %s
+                ORDER BY g.name, suc.copy_id
+            """
         return execute_read(sql, [session_id])
 
     @staticmethod
     def list_session_game_copies_for_user(session_id, user_id):
-        sql = """
-            SELECT
-                suc.session_id,
-                suc.game_id,
-                suc.copy_id,
-                gc.branch_id,
-                gc.`condition` AS `condition`,
-                gc.is_available,
-                g.name AS game_name,
-                gr.rating AS user_rating,
-                gr.comment AS user_comment
-            FROM SESSION_USE_COPY suc
-            JOIN GAME_COPY gc
-              ON gc.game_id = suc.game_id
-             AND gc.copy_id = suc.copy_id
-            JOIN GAME g ON g.game_id = suc.game_id
-            LEFT JOIN GAME_RATING gr
-              ON gr.game_id = suc.game_id
-             AND gr.user_id = %s
-            WHERE suc.session_id = %s
-            ORDER BY g.name, suc.copy_id
-        """
+        if ReservationRepository._session_history_enabled():
+            sql = """
+                SELECT
+                    suc.session_id,
+                    suc.game_id,
+                    suc.copy_id,
+                    suc.is_current,
+                    suc.reserved_at,
+                    suc.released_at,
+                    gc.branch_id,
+                    gc.`condition` AS `condition`,
+                    gc.is_available,
+                    g.name AS game_name,
+                    gr.rating AS user_rating,
+                    gr.comment AS user_comment
+                FROM SESSION_USE_COPY suc
+                JOIN GAME_COPY gc
+                  ON gc.game_id = suc.game_id
+                 AND gc.copy_id = suc.copy_id
+                JOIN GAME g ON g.game_id = suc.game_id
+                LEFT JOIN GAME_RATING gr
+                  ON gr.game_id = suc.game_id
+                 AND gr.user_id = %s
+                WHERE suc.session_id = %s
+                ORDER BY suc.is_current DESC, COALESCE(suc.released_at, suc.reserved_at) DESC, g.name, suc.copy_id
+            """
+        else:
+            sql = """
+                SELECT
+                    suc.session_id,
+                    suc.game_id,
+                    suc.copy_id,
+                    TRUE AS is_current,
+                    NULL AS reserved_at,
+                    NULL AS released_at,
+                    gc.branch_id,
+                    gc.`condition` AS `condition`,
+                    gc.is_available,
+                    g.name AS game_name,
+                    gr.rating AS user_rating,
+                    gr.comment AS user_comment
+                FROM SESSION_USE_COPY suc
+                JOIN GAME_COPY gc
+                  ON gc.game_id = suc.game_id
+                 AND gc.copy_id = suc.copy_id
+                JOIN GAME g ON g.game_id = suc.game_id
+                LEFT JOIN GAME_RATING gr
+                  ON gr.game_id = suc.game_id
+                 AND gr.user_id = %s
+                WHERE suc.session_id = %s
+                ORDER BY g.name, suc.copy_id
+            """
         return execute_read(sql, [user_id, session_id])
 
     @staticmethod
@@ -440,36 +650,93 @@ class ReservationRepository:
 
     @staticmethod
     def attach_game_copy_to_session(session_id, game_id, copy_id):
-        availability_sql = """
-            SELECT is_available
-            FROM GAME_COPY
-            WHERE game_id = %s AND copy_id = %s
-        """
-        availability = execute_read(availability_sql, [game_id, copy_id])
-        if not availability or not availability[0]["is_available"]:
+        slot = ReservationRepository.get_session_slot(session_id)
+        if not slot:
             return 0
 
-        insert_sql = """
-            INSERT INTO SESSION_USE_COPY (session_id, game_id, copy_id)
-            VALUES (%s, %s, %s)
-        """
-        affected_insert = execute_write(insert_sql, [session_id, game_id, copy_id])
-        update_sql = "UPDATE GAME_COPY SET is_available = FALSE WHERE game_id = %s AND copy_id = %s"
-        execute_write(update_sql, [game_id, copy_id])
-        return affected_insert
+        available_copy = ReservationRepository.find_available_game_copy_for_slot(
+            slot["branch_id"],
+            game_id,
+            slot["date"],
+            slot["start_hour"],
+            slot["end_hour"],
+            exclude_session_id=session_id,
+        )
+        if not available_copy or int(available_copy[0]["copy_id"]) != int(copy_id):
+            return 0
+
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                if ReservationRepository._session_history_enabled():
+                    cursor.execute(
+                        """
+                        UPDATE SESSION_USE_COPY
+                        SET is_current = FALSE,
+                            released_at = CURRENT_TIMESTAMP
+                        WHERE session_id = %s
+                          AND is_current = TRUE
+                        """,
+                        [session_id],
+                    )
+
+                    cursor.execute(
+                        """
+                        SELECT COUNT(*)
+                        FROM SESSION_USE_COPY
+                        WHERE session_id = %s
+                          AND game_id = %s
+                          AND copy_id = %s
+                        """,
+                        [session_id, game_id, copy_id],
+                    )
+                    exists = cursor.fetchone()[0] > 0
+                    if exists:
+                        cursor.execute(
+                            """
+                            UPDATE SESSION_USE_COPY
+                            SET is_current = TRUE,
+                                reserved_at = CURRENT_TIMESTAMP,
+                                released_at = NULL
+                            WHERE session_id = %s
+                              AND game_id = %s
+                              AND copy_id = %s
+                            """,
+                            [session_id, game_id, copy_id],
+                        )
+                        return cursor.rowcount
+
+                    cursor.execute(
+                        """
+                        INSERT INTO SESSION_USE_COPY (session_id, game_id, copy_id, is_current, reserved_at, released_at)
+                        VALUES (%s, %s, %s, TRUE, CURRENT_TIMESTAMP, NULL)
+                        """,
+                        [session_id, game_id, copy_id],
+                    )
+                    return cursor.rowcount
+
+                cursor.execute(
+                    """
+                    INSERT IGNORE INTO SESSION_USE_COPY (session_id, game_id, copy_id)
+                    VALUES (%s, %s, %s)
+                    """,
+                    [session_id, game_id, copy_id],
+                )
+                return cursor.rowcount
 
     @staticmethod
     def attach_first_available_game_copy(session_id, branch_id, game_id):
-        copy_sql = """
-            SELECT gc.game_id, gc.copy_id
-            FROM GAME_COPY gc
-            WHERE gc.branch_id = %s
-              AND gc.game_id = %s
-              AND gc.is_available = TRUE
-            ORDER BY gc.copy_id
-            LIMIT 1
-        """
-        rows = execute_read(copy_sql, [branch_id, game_id])
+        slot = ReservationRepository.get_session_slot(session_id)
+        if not slot:
+            return 0
+
+        rows = ReservationRepository.find_available_game_copy_for_slot(
+            branch_id,
+            game_id,
+            slot["date"],
+            slot["start_hour"],
+            slot["end_hour"],
+            exclude_session_id=session_id,
+        )
         if not rows:
             return 0
         return ReservationRepository.attach_game_copy_to_session(session_id, rows[0]["game_id"], rows[0]["copy_id"])
@@ -493,6 +760,17 @@ class ReservationRepository:
         sql = f"UPDATE GAME_COPY SET {', '.join(updates)} WHERE game_id = %s AND copy_id = %s"
         params.extend([game_id, copy_id])
         return execute_write(sql, params)
+
+    @staticmethod
+    def slot_has_game_availability(branch_id, game_id, slot_date, start_hour, end_hour):
+        rows = ReservationRepository.find_available_game_copy_for_slot(
+            branch_id,
+            game_id,
+            slot_date,
+            start_hour,
+            end_hour,
+        )
+        return len(rows) > 0
 
     @staticmethod
     def update_session_status(session_id, status):

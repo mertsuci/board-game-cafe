@@ -2,21 +2,27 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const CheckinCheckout = () => {
   const [reservations, setReservations] = useState([]);
   const [selectedSession, setSelectedSession] = useState(null);
   const [sessionGames, setSessionGames] = useState([]);
-  const [availableCopies, setAvailableCopies] = useState([]);
-  const [selectedAttachCopy, setSelectedAttachCopy] = useState('');
+  const [incidents, setIncidents] = useState([]);
   const [fees, setFees] = useState({ table_fee: '', food_beverage_fee: '', damage_fee: '' });
-  const [incidentForm, setIncidentForm] = useState({ game_id: '', copy_id: '', description: '', fee: '' });
+  const [incidentForm, setIncidentForm] = useState({ game_id: '', copy_id: '', condition: 'Minor Wear', description: '', fee: '' });
   const [message, setMessage] = useState('');
 
   const loadReservations = async () => {
     try {
       const data = await apiRequest('/admin/reservations/');
-      setReservations((data.reservations || []).filter((row) => row.session_id));
+      const activeReservations = (data.reservations || []).filter(
+        (row) => row.session_id && row.session_status === 'checked-in',
+      );
+      setReservations(activeReservations);
+      setSelectedSession((current) =>
+        current ? activeReservations.find((row) => row.session_id === current.session_id) || null : null,
+      );
     } catch (error) {
       setMessage(error.message);
     }
@@ -30,18 +36,18 @@ const CheckinCheckout = () => {
     const loadSessionDetails = async () => {
       if (!selectedSession?.session_id) {
         setSessionGames([]);
+        setIncidents([]);
         return;
       }
 
       try {
-        const [gamesData, billData] = await Promise.all([
+        const [gamesData, billData, incidentsData] = await Promise.all([
           apiRequest(`/session-game-copies/${selectedSession.session_id}/`),
           apiRequest(`/checkout/bill/${selectedSession.session_id}/`),
+          apiRequest(`/checkout/incidents/?session_id=${selectedSession.session_id}`),
         ]);
         setSessionGames(gamesData.game_copies || []);
-        const branchCopies = await apiRequest(`/game-copies/?branch_id=${selectedSession.branch_id}`);
-        setAvailableCopies(branchCopies.game_copies || []);
-        setSelectedAttachCopy('');
+        setIncidents(incidentsData.incidents || []);
         setFees({
           table_fee: String(Number(billData.bill?.table_fee || 0)),
           food_beverage_fee: String(Number(billData.bill?.food_beverage_fee || 0)),
@@ -68,9 +74,14 @@ const CheckinCheckout = () => {
           status,
         }),
       });
+      pushToast(`Session marked as ${status}.`, 'success');
       setMessage(`Session marked as ${status}.`);
       await loadReservations();
-      setSelectedSession((current) => (current ? { ...current, session_status: status } : current));
+      if (status === 'completed') {
+        setSelectedSession(null);
+      } else {
+        setSelectedSession((current) => (current ? { ...current, session_status: status } : current));
+      }
     } catch (error) {
       setMessage(error.message);
     }
@@ -78,6 +89,7 @@ const CheckinCheckout = () => {
 
   const attachIncident = async () => {
     if (!incidentForm.game_id || !incidentForm.copy_id || !incidentForm.description.trim()) {
+      pushToast('Select a played game and provide an incident description.', 'error');
       setMessage('Select an attached copy and provide an incident description.');
       return;
     }
@@ -91,45 +103,29 @@ const CheckinCheckout = () => {
           copy_id: Number(incidentForm.copy_id),
           description: incidentForm.description,
           fee: Number(incidentForm.fee || 0),
+          condition: incidentForm.condition,
         }),
       });
-      setFees((current) => ({
-        ...current,
-        damage_fee: String(Number(current.damage_fee || 0) + Number(incidentForm.fee || 0)),
-      }));
-      setIncidentForm({ game_id: '', copy_id: '', description: '', fee: '' });
-      setMessage('Incident recorded.');
-    } catch (error) {
-      setMessage(error.message);
-    }
-  };
-
-  const attachGameCopy = async () => {
-    if (!selectedAttachCopy || !selectedSession?.session_id) {
-      setMessage('Select an available game copy first.');
-      return;
-    }
-
-    const [gameId, copyId] = selectedAttachCopy.split(':');
-
-    try {
-      await apiRequest('/session-game-copies/', {
-        method: 'POST',
-        body: JSON.stringify({
-          session_id: selectedSession.session_id,
-          game_id: Number(gameId),
-          copy_id: Number(copyId),
-        }),
-      });
-
-      const [gamesData, branchCopies] = await Promise.all([
-        apiRequest(`/session-game-copies/${selectedSession.session_id}/`),
-        apiRequest(`/game-copies/?branch_id=${selectedSession.branch_id}`),
+      const [billData, incidentsData] = await Promise.all([
+        apiRequest(`/checkout/bill/${selectedSession.session_id}/`),
+        apiRequest(`/checkout/incidents/?session_id=${selectedSession.session_id}`),
       ]);
-      setSessionGames(gamesData.game_copies || []);
-      setAvailableCopies(branchCopies.game_copies || []);
-      setSelectedAttachCopy('');
-      setMessage('Game copy attached to session.');
+      setFees({
+        table_fee: String(Number(billData.bill?.table_fee || 0)),
+        food_beverage_fee: String(Number(billData.bill?.food_beverage_fee || 0)),
+        damage_fee: String(Number(billData.bill?.damage_fee || 0)),
+      });
+      setIncidents(incidentsData.incidents || []);
+      setSessionGames((current) =>
+        current.map((game) =>
+          game.game_id === Number(incidentForm.game_id) && game.copy_id === Number(incidentForm.copy_id)
+            ? { ...game, condition: incidentForm.condition }
+            : game,
+        ),
+      );
+      setIncidentForm({ game_id: '', copy_id: '', condition: 'Minor Wear', description: '', fee: '' });
+      pushToast('Incident recorded and damage fee updated.', 'success');
+      setMessage('Incident recorded.');
     } catch (error) {
       setMessage(error.message);
     }
@@ -141,7 +137,7 @@ const CheckinCheckout = () => {
         <section className="hero-panel glass-panel rounded-[2rem] p-8">
           <p className="text-xs uppercase tracking-[0.28em] text-amber-300/80">Session Control</p>
           <h1 className="mt-3 text-4xl font-bold text-white">Manage live tables with a clearer session operations panel.</h1>
-          <p className="mt-4 max-w-3xl text-slate-300">Attach copies, record incidents, adjust fees, and move reservations through their live status flow.</p>
+          <p className="mt-4 max-w-3xl text-slate-300">Only checked-in sessions appear here, with their played games, live fees, and incident handling in one place.</p>
         </section>
 
         {message ? (
@@ -152,9 +148,10 @@ const CheckinCheckout = () => {
 
         <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-6">
           <aside className="glass-panel rounded-3xl p-4 space-y-3 h-fit">
-            <h2 className="text-lg font-semibold text-white">Active Sessions</h2>
+            <h2 className="text-lg font-semibold text-white">Checked-In Sessions</h2>
             {reservations.map((reservation) => (
               <button
+                type="button"
                 key={`${reservation.session_id}-${reservation.start_hour}`}
                 onClick={() => setSelectedSession(reservation)}
                 className={`w-full rounded-lg border px-4 py-3 text-left transition-colors ${
@@ -186,31 +183,11 @@ const CheckinCheckout = () => {
 
                 <div>
                   <h3 className="text-lg font-semibold text-white mb-3">Attached Games</h3>
-                  <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-700 bg-slate-800/70 p-4 lg:flex-row">
-                    <select
-                      value={selectedAttachCopy}
-                      onChange={(e) => setSelectedAttachCopy(e.target.value)}
-                      className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-white"
-                    >
-                      <option value="">Select available game copy</option>
-                      {availableCopies.map((copy) => (
-                        <option key={`${copy.game_id}-${copy.copy_id}`} value={`${copy.game_id}:${copy.copy_id}`}>
-                          {copy.game_name} / Copy #{copy.copy_id}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={attachGameCopy}
-                      className="rounded-lg bg-violet-600 px-4 py-2 font-medium text-white hover:bg-violet-500"
-                    >
-                      Attach Copy
-                    </button>
-                  </div>
                   <div className="space-y-2">
                     {sessionGames.length ? (
                       sessionGames.map((game) => (
                         <div key={`${game.game_id}-${game.copy_id}`} className="rounded-lg bg-slate-800 px-4 py-3 text-slate-200">
-                          {game.game_name} • Copy #{game.copy_id} • {game.condition || 'Unknown condition'}
+                          {game.game_name} • Copy #{game.copy_id} • {game.condition || 'Unknown condition'} • {game.is_current ? 'Current game' : 'Past game'}
                         </div>
                       ))
                     ) : (
@@ -255,6 +232,15 @@ const CheckinCheckout = () => {
                         </option>
                       ))}
                     </select>
+                    <select
+                      value={incidentForm.condition}
+                      onChange={(e) => setIncidentForm((current) => ({ ...current, condition: e.target.value }))}
+                      className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-white"
+                    >
+                      <option value="Minor Wear">Minor Wear</option>
+                      <option value="Damaged">Damaged</option>
+                      <option value="Needs Repair">Needs Repair</option>
+                    </select>
                     <input
                       type="number"
                       step="0.01"
@@ -287,6 +273,21 @@ const CheckinCheckout = () => {
                       </button>
                     ) : null}
                   </div>
+                </div>
+
+                <div className="space-y-3">
+                  <h3 className="text-lg font-semibold text-white">Incident History</h3>
+                  {incidents.length ? (
+                    incidents.map((incident) => (
+                      <div key={`${incident.session_id}-${incident.game_id}-${incident.copy_id}`} className="rounded-lg bg-slate-800 px-4 py-3 text-slate-200">
+                        <p className="font-medium text-white">{incident.game_name} • Copy #{incident.copy_id}</p>
+                        <p className="mt-1 text-sm text-slate-400">{incident.description}</p>
+                        <p className="mt-2 text-sm text-red-400">{Number(incident.fee || 0).toFixed(2)} TL</p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-lg bg-slate-800 px-4 py-3 text-slate-400">No incidents recorded for this session yet.</div>
+                  )}
                 </div>
               </div>
             ) : (

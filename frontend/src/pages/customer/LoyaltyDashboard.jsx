@@ -6,6 +6,7 @@ import { apiRequest, getCurrentUser } from '../../lib/api';
 export default function LoyaltyDashboard() {
   const currentUser = getCurrentUser();
   const [profile, setProfile] = useState(null);
+  const [transactions, setTransactions] = useState([]);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -18,6 +19,7 @@ export default function LoyaltyDashboard() {
       try {
         const data = await apiRequest(`/loyalty/${currentUser.id}/`);
         setProfile(data.profile);
+        setTransactions(data.transactions || []);
       } catch (error) {
         setMessage(error.message);
       }
@@ -41,34 +43,57 @@ export default function LoyaltyDashboard() {
       ) : null}
 
       {profile ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="metric-card glass-panel rounded-3xl p-6">
-            <div className="flex items-center gap-3">
-              <Sparkles className="text-amber-300" />
-              <div>
-                <p className="text-sm text-slate-400">Current Tier</p>
-                <h2 className="text-2xl font-semibold text-white">{profile.tier_name || 'Bronze'}</h2>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="metric-card glass-panel rounded-3xl p-6">
+              <div className="flex items-center gap-3">
+                <Sparkles className="text-amber-300" />
+                <div>
+                  <p className="text-sm text-slate-400">Current Tier</p>
+                  <h2 className="text-2xl font-semibold text-white">{profile.tier_name || 'Bronze'}</h2>
+                </div>
+              </div>
+            </div>
+
+            <div className="metric-card glass-panel rounded-3xl p-6">
+              <div className="flex items-center gap-3">
+                <Gift className="text-emerald-300" />
+                <div>
+                  <p className="text-sm text-slate-400">Points</p>
+                  <h2 className="text-2xl font-semibold text-white">{profile.loyality_point}</h2>
+                </div>
+              </div>
+            </div>
+
+            <div className="metric-card glass-panel rounded-3xl p-6">
+              <div className="flex items-center gap-3">
+                <ShieldCheck className="text-blue-300" />
+                <div>
+                  <p className="text-sm text-slate-400">Discount</p>
+                  <h2 className="text-2xl font-semibold text-white">{profile.discount_rate || 0}%</h2>
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="metric-card glass-panel rounded-3xl p-6">
-            <div className="flex items-center gap-3">
-              <Gift className="text-emerald-300" />
-              <div>
-                <p className="text-sm text-slate-400">Points</p>
-                <h2 className="text-2xl font-semibold text-white">{profile.loyality_point}</h2>
-              </div>
-            </div>
-          </div>
-
-          <div className="metric-card glass-panel rounded-3xl p-6">
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="text-blue-300" />
-              <div>
-                <p className="text-sm text-slate-400">Discount</p>
-                <h2 className="text-2xl font-semibold text-white">{profile.discount_rate || 0}%</h2>
-              </div>
+          <div className="glass-panel rounded-3xl p-6">
+            <h2 className="text-xl font-semibold text-white mb-4">Point Activity</h2>
+            <div className="space-y-3">
+              {transactions.length ? (
+                transactions.map((transaction) => (
+                  <div key={transaction.transaction_id} className="rounded-2xl bg-slate-800 px-4 py-3">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="font-medium text-white">{transaction.transaction_name}</p>
+                        <p className="mt-1 text-sm text-slate-400">{transaction.reason || 'No reason recorded'}</p>
+                      </div>
+                      <p className="text-sm font-semibold text-emerald-300">+{transaction.point_change} pts</p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="rounded-2xl bg-slate-800 px-4 py-3 text-slate-300">No loyalty activity yet.</div>
+              )}
             </div>
           </div>
         </div>

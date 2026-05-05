@@ -3,6 +3,7 @@ import { Search, Filter, Calendar, Users, Clock } from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const TableManagement = () => {
   const [branches, setBranches] = useState([]);
@@ -11,7 +12,6 @@ const TableManagement = () => {
   const [sessionGames, setSessionGames] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [fees, setFees] = useState({ table_fee: 0, food_beverage_fee: 0, damage_fee: 0, total_bill: 0 });
-  const [incidentForm, setIncidentForm] = useState({ game_id: '', copy_id: '', condition: 'Damaged', description: '', fee: '' });
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -82,67 +82,35 @@ const TableManagement = () => {
           condition: game.condition,
         }),
       });
+      pushToast('Game condition saved.', 'success');
       setMessage('Game condition saved.');
     } catch (error) {
       setMessage(error.message);
     }
   };
 
-  const addIncident = async () => {
-    if (!incidentForm.game_id || !incidentForm.copy_id || !incidentForm.description || incidentForm.fee === '') {
-      setMessage('Choose a game copy, condition, description, and fee.');
-      return;
-    }
-
+  const checkInReservation = async (reservation, event) => {
+    event.stopPropagation();
     try {
-      await apiRequest('/checkout/incident/', {
-        method: 'POST',
+      await apiRequest('/sessions/status/', {
+        method: 'PATCH',
         body: JSON.stringify({
-          session_id: selectedReservation.session_id,
-          game_id: Number(incidentForm.game_id),
-          copy_id: Number(incidentForm.copy_id),
-          condition: incidentForm.condition,
-          description: incidentForm.description,
-          fee: Number(incidentForm.fee),
+          session_id: reservation.session_id,
+          status: 'checked-in',
         }),
       });
-      const [incidentsData, billData] = await Promise.all([
-        apiRequest(`/checkout/incidents/?session_id=${selectedReservation.session_id}`),
-        apiRequest(`/checkout/bill/${selectedReservation.session_id}/`),
-      ]);
-      setIncidents(incidentsData.incidents || []);
-      setFees(billData.bill || fees);
-      setSessionGames((current) =>
-        current.map((game) =>
-          game.game_id === Number(incidentForm.game_id) && game.copy_id === Number(incidentForm.copy_id)
-            ? { ...game, condition: incidentForm.condition }
-            : game,
+      setReservations((current) =>
+        current.map((row) =>
+          row.session_id === reservation.session_id
+            ? { ...row, session_status: 'checked-in' }
+            : row,
         ),
       );
-      setIncidentForm({ game_id: '', copy_id: '', condition: 'Damaged', description: '', fee: '' });
-      setMessage('Incident added and fees updated.');
-    } catch (error) {
-      setMessage(error.message);
-    }
-  };
-
-  const deleteIncident = async (incident) => {
-    try {
-      await apiRequest('/checkout/incident/delete/', {
-        method: 'DELETE',
-        body: JSON.stringify({
-          session_id: incident.session_id,
-          game_id: incident.game_id,
-          copy_id: incident.copy_id,
-        }),
-      });
-      const [incidentsData, billData] = await Promise.all([
-        apiRequest(`/checkout/incidents/?session_id=${selectedReservation.session_id}`),
-        apiRequest(`/checkout/bill/${selectedReservation.session_id}/`),
-      ]);
-      setIncidents(incidentsData.incidents || []);
-      setFees(billData.bill || fees);
-      setMessage('Incident deleted and fees updated.');
+      if (selectedReservation?.session_id === reservation.session_id) {
+        setSelectedReservation((current) => ({ ...current, session_status: 'checked-in' }));
+      }
+      pushToast(`Session #${reservation.session_id} checked in.`, 'success');
+      setMessage(`Session #${reservation.session_id} checked in.`);
     } catch (error) {
       setMessage(error.message);
     }
@@ -222,6 +190,7 @@ const TableManagement = () => {
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-200">Time</th>
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-200">People</th>
                   <th className="px-6 py-4 text-left text-sm font-semibold text-slate-200">Session</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-slate-200">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800">
@@ -251,6 +220,20 @@ const TableManagement = () => {
                         <Calendar size={16} />
                         #{reservation.session_id}
                       </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <button
+                        type="button"
+                        onClick={(event) => checkInReservation(reservation, event)}
+                        disabled={reservation.session_status === 'checked-in' || reservation.session_status === 'completed'}
+                        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-700"
+                      >
+                        {reservation.session_status === 'checked-in'
+                          ? 'Checked In'
+                          : reservation.session_status === 'completed'
+                            ? 'Completed'
+                            : 'Check In'}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -329,74 +312,16 @@ const TableManagement = () => {
               )}
             </div>
 
-            <div className="rounded-2xl bg-slate-800 p-4 space-y-4">
-              <h3 className="text-lg font-semibold text-white">Add Incident</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <select
-                  value={incidentForm.copy_id ? `${incidentForm.game_id}:${incidentForm.copy_id}` : ''}
-                  onChange={(e) => {
-                    const [gameId, copyId] = e.target.value.split(':');
-                    setIncidentForm((current) => ({ ...current, game_id: gameId || '', copy_id: copyId || '' }));
-                  }}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  <option value="">Select reserved game copy</option>
-                  {sessionGames.map((game) => (
-                    <option key={`${game.game_id}-${game.copy_id}`} value={`${game.game_id}:${game.copy_id}`}>
-                      {game.game_name} / Copy #{game.copy_id}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={incidentForm.condition}
-                  onChange={(e) => setIncidentForm((current) => ({ ...current, condition: e.target.value }))}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                >
-                  <option value="Minor Wear">Minor Wear</option>
-                  <option value="Damaged">Damaged</option>
-                  <option value="Needs Repair">Needs Repair</option>
-                </select>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={incidentForm.fee}
-                  onChange={(e) => setIncidentForm((current) => ({ ...current, fee: e.target.value }))}
-                  placeholder="Incident fee"
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-                <input
-                  type="text"
-                  value={incidentForm.description}
-                  onChange={(e) => setIncidentForm((current) => ({ ...current, description: e.target.value }))}
-                  placeholder="Incident description"
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                />
-              </div>
-              <button
-                onClick={addIncident}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500"
-              >
-                Add Incident
-              </button>
-            </div>
-
             <div className="space-y-3">
               <h3 className="text-lg font-semibold text-white">Incidents</h3>
               {incidents.length ? (
                 incidents.map((incident) => (
-                  <div key={`${incident.session_id}-${incident.game_id}-${incident.copy_id}`} className="rounded-2xl bg-slate-800 p-4 flex items-start justify-between gap-4">
+                  <div key={`${incident.session_id}-${incident.game_id}-${incident.copy_id}`} className="rounded-2xl bg-slate-800 p-4">
                     <div>
                       <p className="font-medium text-white">{incident.game_name} • Copy #{incident.copy_id}</p>
                       <p className="text-sm text-slate-400 mt-1">{incident.description}</p>
                       <p className="text-sm text-red-400 mt-2">{Number(incident.fee || 0).toFixed(2)} TL</p>
                     </div>
-                    <button
-                      onClick={() => deleteIncident(incident)}
-                      className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
-                    >
-                      Delete
-                    </button>
                   </div>
                 ))
               ) : (

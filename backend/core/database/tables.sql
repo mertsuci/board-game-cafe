@@ -252,6 +252,9 @@ CREATE TABLE IF NOT EXISTS SESSION_USE_COPY (
     session_id INT NOT NULL,
     game_id INT NOT NULL,
     copy_id INT NOT NULL,
+    is_current BOOLEAN NOT NULL DEFAULT TRUE,
+    reserved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    released_at TIMESTAMP NULL DEFAULT NULL,
     PRIMARY KEY (session_id, game_id, copy_id),
     FOREIGN KEY (session_id) REFERENCES SESSION(session_id) ON DELETE CASCADE,
     FOREIGN KEY (game_id, copy_id) REFERENCES GAME_COPY(game_id, copy_id) ON DELETE CASCADE

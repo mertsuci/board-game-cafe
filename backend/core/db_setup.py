@@ -80,6 +80,7 @@ def _should_ignore_statement_error(error):
 
 def _seed_default_data(cursor):
     _ensure_table_entity_capacity(cursor)
+    _ensure_session_use_copy_history(cursor)
 
     cursor.execute("SELECT COUNT(*) FROM BRANCH")
     branch_count = cursor.fetchone()[0]
@@ -208,6 +209,49 @@ def _ensure_table_entity_capacity(cursor):
                 (2, "cold", "large"),
             ],
         )
+
+
+def _ensure_session_use_copy_history(cursor):
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'SESSION_USE_COPY'
+          AND column_name = 'is_current'
+        """
+    )
+    has_is_current = cursor.fetchone()[0] > 0
+    if not has_is_current:
+        cursor.execute("ALTER TABLE SESSION_USE_COPY ADD COLUMN is_current BOOLEAN NOT NULL DEFAULT TRUE")
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'SESSION_USE_COPY'
+          AND column_name = 'reserved_at'
+        """
+    )
+    has_reserved_at = cursor.fetchone()[0] > 0
+    if not has_reserved_at:
+        cursor.execute(
+            "ALTER TABLE SESSION_USE_COPY ADD COLUMN reserved_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        )
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'SESSION_USE_COPY'
+          AND column_name = 'released_at'
+        """
+    )
+    has_released_at = cursor.fetchone()[0] > 0
+    if not has_released_at:
+        cursor.execute("ALTER TABLE SESSION_USE_COPY ADD COLUMN released_at TIMESTAMP NULL DEFAULT NULL")
         cursor.executemany(
             "INSERT INTO FOOD (item_id, category, is_vegan) VALUES (%s, %s, %s)",
             [

@@ -16,6 +16,7 @@ from .reservation_views import (
 	list_admin_reservations,
 	delete_reservation,
 	list_game_copies_by_branch,
+	list_available_games_for_session,
 	list_all_game_copies,
 	list_session_game_copies,
 	attach_game_copy_to_session,

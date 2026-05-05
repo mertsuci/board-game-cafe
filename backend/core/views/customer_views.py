@@ -34,7 +34,13 @@ def get_loyalty_profile(request, user_id):
         profile = CustomerRepository.get_loyalty_profile(user_id)
         if not profile:
             return JsonResponse({"error": "Customer not found"}, status=404)
-        return JsonResponse({"profile": profile}, status=200)
+        return JsonResponse(
+            {
+                "profile": profile,
+                "transactions": CustomerRepository.list_loyalty_transactions(user_id),
+            },
+            status=200,
+        )
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
 

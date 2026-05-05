@@ -78,6 +78,21 @@ class CustomerRepository:
         return mapping.get(tier_name, 7)
 
     @staticmethod
+    def list_loyalty_transactions(user_id, limit=20):
+        sql = """
+            SELECT
+                transaction_id,
+                transaction_name,
+                point_change,
+                reason
+            FROM LOYALITY_TRANSACTION
+            WHERE user_id = %s
+            ORDER BY transaction_id DESC
+            LIMIT %s
+        """
+        return execute_read(sql, [user_id, limit])
+
+    @staticmethod
     def list_tournaments(user_id=None):
         sql = """
             SELECT

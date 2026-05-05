@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Clock, MapPin, Users, Trash2, Search } from 'lucide-react';
 
 import { apiRequest, getCurrentUser } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const MyReservations = () => {
   const currentUser = getCurrentUser();
@@ -66,13 +67,15 @@ const MyReservations = () => {
         }),
       });
       await loadReservations();
+      pushToast('Reservation cancelled successfully.', 'success');
     } catch (error) {
       setMessage(error.message);
     }
   };
 
-  const loadSessionGames = async (sessionId) => {
+  const loadSessionGames = async (sessionId, preserveScroll = false) => {
     if (!sessionId) return;
+    const scrollY = preserveScroll ? window.scrollY : null;
     try {
       const data = await apiRequest(`/session-game-copies/${sessionId}/?user_id=${currentUser.id}`);
       setSessionGames((current) => ({ ...current, [sessionId]: data.game_copies || [] }));
@@ -80,12 +83,15 @@ const MyReservations = () => {
         const next = { ...current };
         (data.game_copies || []).forEach((game) => {
           next[`${sessionId}-${game.game_id}-${game.copy_id}`] = {
-            rating: game.user_rating ?? '',
+            rating: game.user_rating == null ? '' : String(game.user_rating),
             comment: game.user_comment || '',
           };
         });
         return next;
       });
+      if (preserveScroll && scrollY !== null) {
+        window.requestAnimationFrame(() => window.scrollTo({ top: scrollY }));
+      }
     } catch (error) {
       setMessage(error.message);
     }
@@ -93,9 +99,9 @@ const MyReservations = () => {
 
   const loadAvailableGames = async (sessionId, branchId, search = '') => {
     try {
-      const params = new URLSearchParams({ branch_id: String(branchId), availability: 'available' });
+      const params = new URLSearchParams({ session_id: String(sessionId), branch_id: String(branchId) });
       if (search) params.set('search', search);
-      const data = await apiRequest(`/games/?${params.toString()}`);
+      const data = await apiRequest(`/session-games/available/?${params.toString()}`);
       setAvailableGames((current) => ({ ...current, [sessionId]: data.games || [] }));
     } catch (error) {
       setMessage(error.message);
@@ -105,6 +111,7 @@ const MyReservations = () => {
   const addGameToSession = async (reservation) => {
     const gameId = selectedGameId[reservation.session_id];
     if (!gameId) {
+      pushToast('Choose a game to reserve for this session.', 'error');
       setMessage('Choose a game to reserve for this session.');
       return;
     }
@@ -118,9 +125,10 @@ const MyReservations = () => {
           game_id: Number(gameId),
         }),
       });
-      await loadSessionGames(reservation.session_id);
+      await loadSessionGames(reservation.session_id, true);
       await loadAvailableGames(reservation.session_id, reservation.branch_id, gameSearch[reservation.session_id] || '');
-      setMessage('Additional game reserved for this session.');
+      pushToast('Current game switched successfully. Previous game moved to session history.', 'success');
+      setMessage('Current game switched successfully.');
     } catch (error) {
       setMessage(error.message);
       try {
@@ -135,6 +143,7 @@ const MyReservations = () => {
   const saveRating = async (sessionId, gameId, copyId) => {
     const draft = ratingDrafts[`${sessionId}-${gameId}-${copyId}`];
     if (!draft || draft.rating === '') {
+      pushToast('Select a rating before saving.', 'error');
       setMessage('Select a rating before saving.');
       return;
     }
@@ -149,12 +158,20 @@ const MyReservations = () => {
           comment: draft.comment,
         }),
       });
+      setRatingDrafts((current) => ({
+        ...current,
+        [`${sessionId}-${gameId}-${copyId}`]: {
+          rating: String(draft.rating),
+          comment: draft.comment,
+        },
+      }));
+      pushToast('Game rating saved.', 'success');
       setMessage('Game rating saved.');
       setSessionGames((current) => ({
         ...current,
         [sessionId]: (current[sessionId] || []).map((game) =>
-          game.game_id === gameId
-            ? { ...game, user_rating: draft.rating, user_comment: draft.comment }
+          game.game_id === gameId && game.copy_id === copyId
+            ? { ...game, user_rating: Number(draft.rating), user_comment: draft.comment }
             : game,
         ),
       }));
@@ -174,6 +191,7 @@ const MyReservations = () => {
         </div>
         {allowCancel ? (
           <button
+            type="button"
             onClick={() => handleDelete(reservation.session_id)}
             className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-500"
           >
@@ -220,7 +238,8 @@ const MyReservations = () => {
         <div className="mt-5 border-t border-slate-700 pt-4">
           <div className="flex flex-col gap-3 lg:flex-row">
             <button
-              onClick={() => loadSessionGames(reservation.session_id)}
+              type="button"
+              onClick={() => loadSessionGames(reservation.session_id, true)}
               className="rounded-lg bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-600"
             >
               {sessionGames[reservation.session_id] ? 'Refresh Reserved Games' : 'Load Reserved Games'}
@@ -255,6 +274,7 @@ const MyReservations = () => {
                   ))}
                 </select>
                 <button
+                  type="button"
                   onClick={() => addGameToSession(reservation)}
                   className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500"
                 >
@@ -273,6 +293,9 @@ const MyReservations = () => {
                   <div key={`${reservation.session_id}-${game.game_id}-${game.copy_id}`} className="rounded-2xl bg-slate-800 p-4">
                     <p className="font-medium text-white">
                       {game.game_name} • Copy #{game.copy_id}
+                    </p>
+                    <p className="mt-2 inline-flex rounded-full border border-slate-600 px-2 py-1 text-xs font-medium text-slate-300">
+                      {game.is_current ? 'Current game' : 'Past game'}
                     </p>
                     <p className="text-sm text-slate-400 mt-1">Condition: {game.condition || 'Unknown'}</p>
                     {!allowCancel ? (
@@ -293,8 +316,8 @@ const MyReservations = () => {
                             <option key={rating} value={rating}>{rating} / 5</option>
                           ))}
                         </select>
-                        <input
-                          type="text"
+                        <textarea
+                          rows="2"
                           value={draft.comment}
                           onChange={(e) => setRatingDrafts((current) => ({
                             ...current,
@@ -307,6 +330,7 @@ const MyReservations = () => {
                           className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                         />
                         <button
+                          type="button"
                           onClick={() => saveRating(reservation.session_id, game.game_id, game.copy_id)}
                           className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
                         >
