@@ -12,6 +12,7 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
+    setMessage("");
 
     try {
       const response = await fetch("http://localhost:8000/api/login/", {
@@ -29,16 +30,38 @@ const Login = () => {
 
       if (response.ok) {
         setMessage("Login successful");
+        // Store token, user info, and role
+        localStorage.setItem('token', data.token || 'user_token');
+        localStorage.setItem('user', JSON.stringify(data.user));
+        
+        // Store role-specific names
+        if (data.user.role === 'admin') {
+          localStorage.setItem('adminName', data.user.username);
+        } else if (data.user.role === 'employee') {
+          localStorage.setItem('employeeName', data.user.username);
+        } else {
+          localStorage.setItem('userName', data.user.username);
+        }
+
+        // Redirect based on role
+        const dashboardMap = {
+          admin: '/admin/dashboard',
+          employee: '/employee/dashboard',
+          staff: '/user/dashboard',
+          customer: '/user/dashboard'
+        };
+
+        const destination = dashboardMap[data.user.role] || '/user/dashboard';
+        
+        setTimeout(() => navigate(destination), 500);
       } else {
         setMessage(data.error || "Login failed");
       }
     } catch (err) {
-      setMessage("Server error");
+      setMessage("Server error: " + err.message);
     } finally {
       setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
   return (
