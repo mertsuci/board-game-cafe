@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Calendar, AlertCircle, Clock } from 'lucide-react';
+import { Users, Calendar, AlertCircle, Clock, Download } from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, getCurrentUser } from '../../lib/api';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const Dashboard = () => {
   const [customers, setCustomers] = useState([]);
@@ -10,6 +12,9 @@ const Dashboard = () => {
   const [incidents, setIncidents] = useState([]);
   const [bills, setBills] = useState([]);
   const [message, setMessage] = useState('');
+  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const currentUser = getCurrentUser();
+  const adminUserId = currentUser?.id || 1;
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -66,15 +71,93 @@ const Dashboard = () => {
   const recentReservations = reservations.slice(0, 5);
   const recentIncidents = incidents.slice(0, 5);
 
+  const handleGeneratePdf = async () => {
+    setIsGeneratingPdf(true);
+    setMessage('');
+    try {
+      const data = await apiRequest(`/admin/tournaments/reports/?admin_user_id=${adminUserId}`);
+      const doc = new jsPDF();
+      doc.setFontSize(20);
+      doc.text('Admin Dashboard Report', 14, 22);
+
+      doc.setFontSize(14);
+      doc.text('Most Popular Tournament Games', 14, 35);
+      doc.autoTable({
+        startY: 40,
+        head: [['Game Name', 'Tournament Count']],
+        body: (data.popular_games || []).map((item) => [item.game_name, item.tournament_count]),
+      });
+
+      doc.text('Tournament Revenue & Participation', 14, doc.lastAutoTable.finalY + 15);
+      doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 20,
+        head: [['Metric', 'Value']],
+        body: [
+          ['Average Participation', data.average_participation?.[0]?.average_participation || 0],
+          ['Revenue from Entry Fees (TL)', Number(data.revenue?.[0]?.total_revenue || 0).toFixed(2)],
+          ['Revenue Impact of Discounts (TL)', Number(data.revenue_impact?.[0]?.total_discount_given || 0).toFixed(2)],
+        ],
+      });
+
+      doc.addPage();
+      doc.text('Top-Ranked Players Across Tournaments', 14, 22);
+      doc.autoTable({
+        startY: 27,
+        head: [['Player Name', 'Total Points', 'Total Wins']],
+        body: (data.top_players || []).map((item) => [item.full_name, item.total_points, item.total_wins]),
+      });
+
+      doc.text('Points Distribution Across Tiers', 14, doc.lastAutoTable.finalY + 15);
+      doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 20,
+        head: [['Tier Name', 'Customer Count']],
+        body: (data.points_distribution || []).map((item) => [item.tier_name, item.customer_count]),
+      });
+
+      doc.text('Redemption Rates', 14, doc.lastAutoTable.finalY + 15);
+      doc.autoTable({
+        startY: doc.lastAutoTable.finalY + 20,
+        head: [['Metric', 'Rate']],
+        body: [
+          ['Redemption Rate', `${Number(data.redemption_rates?.[0]?.redemption_rate || 0).toFixed(2)}%`],
+        ],
+      });
+
+      doc.addPage();
+      doc.text('Most Loyal Customers', 14, 22);
+      doc.autoTable({
+        startY: 27,
+        head: [['Customer Name', 'Loyalty Points', 'Tier']],
+        body: (data.most_loyal_customers || []).map((item) => [item.full_name, item.loyality_point, item.tier_name || 'Bronze']),
+      });
+
+      doc.save('admin_dashboard_report.pdf');
+    } catch (error) {
+      setMessage(`PDF Generation Error: ${error.message}`);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="space-y-8">
-        <section className="hero-panel glass-panel rounded-[2rem] p-8">
-          <p className="text-xs uppercase tracking-[0.28em] text-amber-300/80">Operations Overview</p>
-          <h1 className="mt-3 text-4xl font-bold text-white">Run the cafe from one command surface.</h1>
-          <p className="mt-4 max-w-3xl text-slate-300">
-            Keep reservations moving, catch incidents early, and watch the branch pipeline without hopping between scattered mock pages.
-          </p>
+        <section className="hero-panel glass-panel rounded-[2rem] p-8 flex justify-between items-center">
+          <div>
+            <p className="text-xs uppercase tracking-[0.28em] text-amber-300/80">Operations Overview</p>
+            <h1 className="mt-3 text-4xl font-bold text-white">Run the cafe from one command surface.</h1>
+            <p className="mt-4 max-w-3xl text-slate-300">
+              Keep reservations moving, catch incidents early, and watch the branch pipeline without hopping between scattered mock pages.
+            </p>
+          </div>
+          <button
+            onClick={handleGeneratePdf}
+            disabled={isGeneratingPdf}
+            className="flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+          >
+            <Download size={20} />
+            {isGeneratingPdf ? 'Generating...' : 'Generate PDF Report'}
+          </button>
         </section>
 
         {message ? (

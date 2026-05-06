@@ -1014,4 +1014,22 @@ class TournamentRepository:
                 LIMIT 10
                 """
             ),
+            "points_distribution": CustomerRepository.get_customer_tier_distribution(),
+            "redemption_rates": execute_read(
+                """
+                SELECT
+                    COUNT(CASE WHEN point_change < 0 THEN 1 END) * 100.0 / NULLIF(COUNT(*), 0) AS redemption_rate
+                FROM LOYALITY_TRANSACTION
+                """
+            ),
+            "revenue_impact": execute_read(
+                """
+                SELECT
+                    ROUND(COALESCE(SUM(t.entry_fee - tr.paid_fee), 0), 2) AS total_discount_given
+                FROM TOURNAMENT_REGISTRATION tr
+                JOIN TOURNAMENT t ON t.tournament_id = tr.tournament_id
+                WHERE tr.payment_status = 'completed' AND tr.paid_fee < t.entry_fee
+                """
+            ),
+            "most_loyal_customers": CustomerRepository.get_top_customers(limit=10),
         }
