@@ -180,8 +180,8 @@ const MyReservations = () => {
     }
   };
 
-  const ReservationCard = ({ reservation, allowCancel }) => (
-    <div className="glass-panel rounded-3xl p-6">
+  const renderReservationCard = (reservation, allowCancel) => (
+    <div key={`${reservation.session_id}-${reservation.start_hour}`} className="glass-panel rounded-3xl p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-lg font-semibold text-white">
@@ -373,13 +373,7 @@ const MyReservations = () => {
           <section className="space-y-4">
             <h2 className="text-xl font-semibold text-white">Upcoming</h2>
             {upcomingReservations.length ? (
-              upcomingReservations.map((reservation) => (
-                <ReservationCard
-                  key={`${reservation.session_id}-${reservation.start_hour}`}
-                  reservation={reservation}
-                  allowCancel
-                />
-              ))
+              upcomingReservations.map((reservation) => renderReservationCard(reservation, true))
             ) : (
               <div className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-6 text-slate-400">
                 No upcoming reservations.
@@ -390,13 +384,7 @@ const MyReservations = () => {
           <section className="space-y-4">
             <h2 className="text-xl font-semibold text-white">Past</h2>
             {pastReservations.length ? (
-              pastReservations.map((reservation) => (
-                <ReservationCard
-                  key={`${reservation.session_id}-${reservation.start_hour}`}
-                  reservation={reservation}
-                  allowCancel={false}
-                />
-              ))
+              pastReservations.map((reservation) => renderReservationCard(reservation, false))
             ) : (
               <div className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-6 text-slate-400">
                 No past reservations.
