@@ -4,6 +4,32 @@ from core.repositories.customer_repo import CustomerRepository
 
 class NutritionRepository:
     @staticmethod
+    def _find_active_session_for_user(user_id):
+        rows = execute_read(
+            """
+            SELECT sb.session_id
+            FROM TIME_SLOT t
+            JOIN SESSION_BOOK_SLOT sb
+              ON sb.start_hour = t.start_hour
+             AND sb.end_hour = t.end_hour
+             AND sb.date = t.date
+             AND sb.branch_id = t.branch_id
+             AND sb.table_id = t.table_id
+            LEFT JOIN SESSION_STATUS ss ON ss.session_id = sb.session_id
+            WHERE t.user_id = %s
+              AND COALESCE(ss.status, 'booked') IN ('booked', 'checked-in')
+            ORDER BY
+              CASE COALESCE(ss.status, 'booked') WHEN 'checked-in' THEN 0 ELSE 1 END,
+              t.date DESC,
+              t.start_hour DESC,
+              sb.session_id DESC
+            LIMIT 1
+            """,
+            [user_id],
+        )
+        return rows[0]["session_id"] if rows else None
+
+    @staticmethod
     def list_available_items():
         sql = """
             SELECT n.item_id, n.name, n.price, n.description, n.is_available,
@@ -167,4 +193,14 @@ class NutritionRepository:
                 f"Placed order #{order_id}",
             )
             execute_write("UPDATE ORDER_ENTITY SET order_status = %s WHERE order_id = %s", ["placed", order_id])
+            session_id = NutritionRepository._find_active_session_for_user(order["user_id"])
+            if session_id:
+                execute_write(
+                    """
+                    UPDATE SESSION
+                    SET food_beverage_fee = COALESCE(food_beverage_fee, 0) + %s
+                    WHERE session_id = %s
+                    """,
+                    [order["total_price"], session_id],
+                )
         return affected

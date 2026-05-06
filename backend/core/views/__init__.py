@@ -25,7 +25,7 @@ from .reservation_views import (
 	update_session_status,
 )
 from .branch_views import list_branches
-from .game_views import list_games, suggest_similar_games, rate_game
+from .game_views import list_games, suggest_similar_games, rate_game, list_game_ratings
 from .customer_views import (
 	get_loyalty_profile,
 	list_customers,

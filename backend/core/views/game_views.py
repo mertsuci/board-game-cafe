@@ -77,3 +77,15 @@ def rate_game(request):
         return JsonResponse({"message": "Rating saved", "affected_rows": affected}, status=200)
     except Exception as error:
         return JsonResponse({"error": str(error)}, status=500)
+
+
+@csrf_exempt
+def list_game_ratings(request, game_id):
+    if request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    try:
+        ratings = GameRepository.list_game_ratings(game_id)
+        return JsonResponse({"ratings": ratings}, status=200)
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500)

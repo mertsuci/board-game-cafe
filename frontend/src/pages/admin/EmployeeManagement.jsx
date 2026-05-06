@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2, Mail, Clock, AlertCircle, CheckCircle, Search, Filter, ArrowRight } from 'lucide-react';
+import { Plus, Trash2, Mail, Clock, CheckCircle, Search, ArrowRight } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
 import { pushToast } from '../../lib/toast';
@@ -296,22 +296,15 @@ const EmployeeManagement = () => {
           </button>
         </div>
 
-        {/* Search and Filter */}
-        <div className="flex items-center space-x-4">
-          <div className="flex-1 relative">
-            <Search size={20} className="absolute left-3 top-3 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search employees..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <button className="flex items-center space-x-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg transition-colors border border-slate-700">
-            <Filter size={20} />
-            <span>Filter</span>
-          </button>
+        <div className="relative">
+          <Search size={20} className="absolute left-3 top-3 text-slate-400" />
+          <input
+            type="text"
+            placeholder="Search employees..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
         </div>
 
         {/* Employees Table */}

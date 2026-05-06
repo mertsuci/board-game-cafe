@@ -112,3 +112,21 @@ class GameRepository:
             ON DUPLICATE KEY UPDATE rating = VALUES(rating), comment = VALUES(comment)
         """
         return execute_write(sql, [game_id, user_id, rating, comment])
+
+    @staticmethod
+    def list_game_ratings(game_id):
+        return execute_read(
+            """
+            SELECT
+                gr.user_id,
+                s.full_name,
+                gr.rating,
+                gr.comment,
+                gr.rated_at
+            FROM GAME_RATING gr
+            JOIN STAFF s ON s.user_id = gr.user_id
+            WHERE gr.game_id = %s
+            ORDER BY gr.rating DESC, gr.rated_at DESC, s.full_name
+            """,
+            [game_id],
+        )

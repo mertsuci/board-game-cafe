@@ -3,6 +3,7 @@ import { Search, Filter, Calendar } from 'lucide-react';
 
 import AdminLayout from '../../components/admin/AdminLayout';
 import { apiRequest } from '../../lib/api';
+import { pushToast } from '../../lib/toast';
 
 const Billing = () => {
   const [bills, setBills] = useState([]);
@@ -10,17 +11,22 @@ const Billing = () => {
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('all');
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    const loadBills = async () => {
-      try {
-        const data = await apiRequest('/checkout/bills/');
-        setBills(data.bills || []);
-      } catch (error) {
-        setMessage(error.message);
-      }
-    };
+  const loadBills = async (showErrorToast = false) => {
+    try {
+      const data = await apiRequest('/checkout/bills/');
+      setBills(data.bills || []);
+      setMessage('');
+    } catch (error) {
+      setMessage(error.message);
+      if (!showErrorToast) return;
+      pushToast(error.message, 'error');
+    }
+  };
 
+  useEffect(() => {
     loadBills();
+    const intervalId = window.setInterval(() => loadBills(), 10000);
+    return () => window.clearInterval(intervalId);
   }, []);
 
   const filteredBills = useMemo(() => {

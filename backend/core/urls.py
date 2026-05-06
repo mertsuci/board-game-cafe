@@ -30,6 +30,7 @@ urlpatterns = [
     path('api/games/', views.list_games),
     path('api/games/suggestions/', views.suggest_similar_games),
     path('api/games/rating/', views.rate_game),
+    path('api/games/<int:game_id>/ratings/', views.list_game_ratings),
     path('api/tournaments/', views.list_tournaments),
     path('api/tournaments/join/', views.join_tournament),
     path('api/tournaments/leave/', views.leave_tournament),

@@ -1,4 +1,5 @@
 from core.database.db_manager import execute_read, execute_write
+from core.repositories.user_repo import UserRepository
 
 
 class EmployeeRepository:
@@ -160,10 +161,7 @@ class EmployeeRepository:
 
     @staticmethod
     def remove_employee(user_id):
-        execute_write("DELETE FROM EMPLOYEE_SHIFT WHERE user_id = %s", [user_id])
-        execute_write("DELETE FROM EMPLOYEE_NOTIFICATION WHERE user_id = %s", [user_id])
-        sql = "DELETE FROM EMPLOYEE WHERE user_id = %s"
-        return execute_write(sql, [user_id])
+        return UserRepository.delete_account(user_id)
 
     @staticmethod
     def list_notifications(user_id):
