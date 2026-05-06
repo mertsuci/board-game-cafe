@@ -142,22 +142,22 @@ const Dashboard = () => {
   return (
     <AdminLayout>
       <div className="space-y-8">
-        <section className="hero-panel glass-panel rounded-[2rem] p-8 flex justify-between items-center">
+        <section className="hero-panel glass-panel rounded-[2rem] p-8">
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-amber-300/80">Operations Overview</p>
             <h1 className="mt-3 text-4xl font-bold text-white">Run the cafe from one command surface.</h1>
             <p className="mt-4 max-w-3xl text-slate-300">
               Keep reservations moving, catch incidents early, and watch the branch pipeline without hopping between scattered mock pages.
             </p>
+            <button
+              onClick={handleGeneratePdf}
+              disabled={isGeneratingPdf}
+              className="mt-6 flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+            >
+              <Download size={20} />
+              {isGeneratingPdf ? 'Generating...' : 'Generate PDF Report'}
+            </button>
           </div>
-          <button
-            onClick={handleGeneratePdf}
-            disabled={isGeneratingPdf}
-            className="flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-          >
-            <Download size={20} />
-            {isGeneratingPdf ? 'Generating...' : 'Generate PDF Report'}
-          </button>
         </section>
 
         {message ? (
