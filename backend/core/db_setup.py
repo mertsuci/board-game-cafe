@@ -235,6 +235,60 @@ def _seed_default_data(cursor):
             ],
         )
 
+    # Seed Staff, Owner, Employee, and Customer data
+    cursor.execute("SELECT COUNT(*) FROM STAFF")
+    staff_count = cursor.fetchone()[0]
+    if staff_count == 0:
+        # Insert base STAFF records
+        cursor.executemany(
+            """
+            INSERT INTO STAFF (user_id, full_name, email, password_hash, phone, hire_date, branch_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (1, "Admin Owner", "admin@boardgamecafe.com", "hashed_password_123", "+90 212 000 1001", "2024-01-01", 1),
+                (2, "John Smith", "john@example.com", "hashed_password_456", "+90 212 000 1002", "2026-04-15", 1),
+                (3, "Sarah Johnson", "sarah@example.com", "hashed_password_789", "+90 212 000 1003", "2026-04-20", 2),
+                (4, "Mike Chen", "mike@example.com", "hashed_password_012", "+90 212 000 1004", "2026-03-10", 1),
+                (5, "Emily Brown", "emily@example.com", "hashed_password_345", "+90 212 000 1005", "2026-03-15", 2),
+            ],
+        )
+        
+        # Insert OWNER record
+        cursor.executemany(
+            """
+            INSERT INTO OWNER (user_id, owner_percentage)
+            VALUES (%s, %s)
+            """,
+            [
+                (1, 100.00),
+            ],
+        )
+        
+        # Insert EMPLOYEE records
+        cursor.executemany(
+            """
+            INSERT INTO EMPLOYEE (user_id, shift, role, max_weekly_hours, hourly_rate)
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            [
+                (4, "morning", "barista", 40, 250.00),
+                (5, "evening", "game_master", 35, 280.00),
+            ],
+        )
+        
+        # Insert CUSTOMER records
+        cursor.executemany(
+            """
+            INSERT INTO CUSTOMER (user_id, loyality_point, tier_id)
+            VALUES (%s, %s, %s)
+            """,
+            [
+                (2, 150, 1),
+                (3, 500, 2),
+            ],
+        )
+
     cursor.execute("SELECT COUNT(*) FROM TOURNAMENT_REGISTRATION")
     registration_count = cursor.fetchone()[0]
     if registration_count == 0:
