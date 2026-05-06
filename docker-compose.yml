@@ -32,8 +32,15 @@ services:
         condition: service_healthy
     # This command runs migrations then starts the dev server
     command: >
-      sh -c "python manage.py migrate &&
-             python manage.py runserver 0.0.0.0:8000"
+      sh -c "
+      echo 'Waiting for MySQL...';
+      while ! nc -z db 3306; do
+        sleep 1;
+      done;
+      echo 'MySQL started';
+      python manage.py migrate &&
+      python manage.py runserver 0.0.0.0:8000
+      "
 
   # 3. The React Frontend (Vite)
   frontend:
