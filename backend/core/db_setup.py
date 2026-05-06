@@ -186,6 +186,11 @@ def _seed_default_data(cursor):
                 (3, "Cheeseburger", 220.00, "Cafe burger with fries.", True),
                 (4, "Vegan Wrap", 180.00, "Vegetable wrap with hummus.", True),
                 (5, "Brownie", 90.00, "Chocolate brownie slice.", True),
+                (6, "Latte", 130.00, "Espresso with steamed milk.", True),
+                (7, "Lemonade", 85.00, "Freshly squeezed homemade lemonade.", True),
+                (8, "Chicken Caesar Salad", 200.00, "Classic caesar salad with grilled chicken.", True),
+                (9, "Margherita Pizza", 250.00, "Classic cheese and tomato pizza.", True),
+                (10, "Cheesecake", 110.00, "New York style cheesecake.", True),
             ],
         )
         cursor.executemany(
@@ -193,6 +198,8 @@ def _seed_default_data(cursor):
             [
                 (1, "hot", "medium"),
                 (2, "cold", "large"),
+                (6, "hot", "large"),
+                (7, "cold", "medium"),
             ],
         )
         cursor.executemany(
@@ -201,37 +208,9 @@ def _seed_default_data(cursor):
                 (3, "main", False),
                 (4, "main", True),
                 (5, "dessert", False),
-            ],
-        )
-
-    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT")
-    tournament_count = cursor.fetchone()[0]
-    if tournament_count == 0:
-        cursor.executemany(
-            """
-            INSERT INTO TOURNAMENT (
-                tournament_id,
-                title,
-                format,
-                max_participant,
-                start_date,
-                end_date,
-                start_time,
-                end_time,
-                entry_fee,
-                open_to_registration,
-                branch_id,
-                game_id,
-                prize_summary,
-                required_tier_id,
-                status,
-                created_by
-            )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            [
-                (1, "Catan Championship", "single_elimination", 16, "2026-05-20", "2026-05-21", "18:00:00", "21:00:00", 150.00, True, 1, 1, "Trophy + 500 TL cafe credit", 1, "open", None),
-                (2, "Azul Quick Cup", "round_robin", 8, "2026-05-25", "2026-05-26", "17:00:00", "20:00:00", 100.00, True, 2, 3, "Medals + merch bundle", 1, "open", None),
+                (8, "salad", False),
+                (9, "main", False),
+                (10, "dessert", False),
             ],
         )
 
@@ -251,6 +230,11 @@ def _seed_default_data(cursor):
                 (3, "Sarah Johnson", "sarah@example.com", "hashed_password_789", "+90 212 000 1003", "2026-04-20", 2),
                 (4, "Mike Chen", "mike@example.com", "hashed_password_012", "+90 212 000 1004", "2026-03-10", 1),
                 (5, "Emily Brown", "emily@example.com", "hashed_password_345", "+90 212 000 1005", "2026-03-15", 2),
+                (6, "David Wilson", "david@example.com", "hashed_password_678", "+90 212 000 1006", "2026-04-22", 1),
+                (7, "Emma Taylor", "emma@example.com", "hashed_password_901", "+90 212 000 1007", "2026-04-23", 2),
+                (8, "James Anderson", "james@example.com", "hashed_password_234", "+90 212 000 1008", "2026-04-24", 1),
+                (9, "Olivia Martinez", "olivia@example.com", "hashed_password_567", "+90 212 000 1009", "2026-04-25", 2),
+                (10, "William Thomas", "william@example.com", "hashed_password_890", "+90 212 000 1010", "2026-04-26", 1),
             ],
         )
         
@@ -286,6 +270,44 @@ def _seed_default_data(cursor):
             [
                 (2, 150, 1),
                 (3, 500, 2),
+                (6, 1200, 3),
+                (7, 50, 1),
+                (8, 300, 2),
+                (9, 850, 3),
+                (10, 0, 1),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT")
+    tournament_count = cursor.fetchone()[0]
+    if tournament_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT (
+                tournament_id,
+                title,
+                format,
+                max_participant,
+                start_date,
+                end_date,
+                start_time,
+                end_time,
+                entry_fee,
+                open_to_registration,
+                branch_id,
+                game_id,
+                prize_summary,
+                required_tier_id,
+                status,
+                created_by
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (1, "Catan Championship", "single_elimination", 16, "2026-05-20", "2026-05-21", "18:00:00", "21:00:00", 150.00, True, 1, 1, "Trophy + 500 TL cafe credit", 1, "open", 1),
+                (2, "Azul Quick Cup", "round_robin", 8, "2026-05-25", "2026-05-26", "17:00:00", "20:00:00", 100.00, True, 2, 3, "Medals + merch bundle", 1, "open", 1),
+                (3, "Ticket to Ride Masters", "single_elimination", 32, "2026-06-10", "2026-06-12", "14:00:00", "19:00:00", 200.00, True, 1, 2, "2000 TL Cash Prize", 2, "upcoming", 1),
+                (4, "Wingspan Beginners", "swiss", 12, "2026-04-10", "2026-04-11", "13:00:00", "17:00:00", 50.00, False, 2, 4, "Board Game Set", 1, "completed", 1),
             ],
         )
 
@@ -301,6 +323,178 @@ def _seed_default_data(cursor):
             """,
             [
                 (1, 1, 2, "completed", 150.00, "registered"),
+                (2, 1, 3, "completed", 150.00, "registered"),
+                (3, 1, 6, "completed", 150.00, "registered"),
+                (4, 1, 7, "pending", 0.00, "registered"),
+                (5, 4, 8, "completed", 50.00, "attended"),
+                (6, 4, 9, "completed", 50.00, "attended"),
+                (7, 4, 10, "completed", 50.00, "attended"),
+                (8, 4, 2, "completed", 50.00, "attended"),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT_MATCH")
+    match_count = cursor.fetchone()[0]
+    if match_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT_MATCH (
+                tournament_id, match_id, user_id, player_two_id, winner_user_id, score, status, round_number, branch_id, table_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (4, 1, 8, 9, 8, "2-1", "completed", 1, 2, 1),
+                (4, 2, 10, 2, 2, "0-3", "completed", 1, 2, 2),
+                (4, 3, 8, 2, 8, "1-0", "completed", 2, 2, 1),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT_RESULT")
+    result_count = cursor.fetchone()[0]
+    if result_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT_RESULT (
+                tournament_id, result_id, prize, loyality_point
+            )
+            VALUES (%s, %s, %s, %s)
+            """,
+            [
+                (4, 1, "Board Game Set", 500),
+                (4, 2, "Cafe Credit 100 TL", 250),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TOURNAMENT_STANDING")
+    standing_count = cursor.fetchone()[0]
+    if standing_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TOURNAMENT_STANDING (
+                tournament_id, user_id, wins, losses, points, rank_position, prize_awarded
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (4, 8, 2, 0, 6, 1, "Board Game Set"),
+                (4, 2, 1, 1, 3, 2, "Cafe Credit 100 TL"),
+                (4, 9, 0, 1, 0, 3, None),
+                (4, 10, 0, 1, 0, 4, None),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM ORDER_ENTITY")
+    order_count = cursor.fetchone()[0]
+    if order_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO ORDER_ENTITY (
+                order_id, user_id, order_status, total_price, timestamp
+            )
+            VALUES (%s, %s, %s, %s, %s)
+            """,
+            [
+                (1, 2, "completed", 0.00, "2026-05-01 14:30:00"),
+                (2, 3, "completed", 0.00, "2026-05-02 18:15:00"),
+                (3, 6, "completed", 0.00, "2026-05-03 19:00:00"),
+                (4, 8, "pending", 0.00, "2026-05-06 12:00:00"),
+            ],
+        )
+
+        cursor.executemany(
+            """
+            INSERT INTO ORDER_NUTRITION (
+                order_id, item_id, quantity
+            )
+            VALUES (%s, %s, %s)
+            """,
+            [
+                (1, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (2, 1, 1),
+                (3, 8, 1),
+                (3, 9, 1),
+                (4, 10, 1),
+                (4, 6, 1),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM SESSION")
+    session_count = cursor.fetchone()[0]
+    if session_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO SESSION (
+                session_id, food_beverage_fee, damage_fee, table_fee
+            )
+            VALUES (%s, %s, %s, %s)
+            """,
+            [
+                (1, 200.00, 0.00, 50.00),
+                (2, 340.00, 0.00, 100.00),
+                (3, 0.00, 0.00, 0.00),
+            ],
+        )
+        
+        cursor.executemany(
+            """
+            INSERT INTO SESSION_STATUS (session_id, status)
+            VALUES (%s, %s)
+            """,
+            [
+                (1, "completed"),
+                (2, "completed"),
+                (3, "active"),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM TIME_SLOT")
+    time_slot_count = cursor.fetchone()[0]
+    if time_slot_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO TIME_SLOT (
+                start_hour, end_hour, date, branch_id, table_id, user_id, number_of_people
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                ("14:00:00", "16:00:00", "2026-05-01", 1, 1, 2, 2),
+                ("18:00:00", "21:00:00", "2026-05-02", 2, 3, 3, 4),
+                ("15:00:00", "18:00:00", "2026-05-06", 1, 2, 6, 3),
+            ],
+        )
+        
+        cursor.executemany(
+            """
+            INSERT INTO SESSION_BOOK_SLOT (
+                start_hour, end_hour, date, branch_id, table_id, session_id
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            [
+                ("14:00:00", "16:00:00", "2026-05-01", 1, 1, 1),
+                ("18:00:00", "21:00:00", "2026-05-02", 2, 3, 2),
+                ("15:00:00", "18:00:00", "2026-05-06", 1, 2, 3),
+            ],
+        )
+
+    cursor.execute("SELECT COUNT(*) FROM SESSION_USE_COPY")
+    session_use_copy_count = cursor.fetchone()[0]
+    if session_use_copy_count == 0:
+        cursor.executemany(
+            """
+            INSERT INTO SESSION_USE_COPY (
+                session_id, game_id, copy_id, is_current
+            )
+            VALUES (%s, %s, %s, %s)
+            """,
+            [
+                (1, 1, 1, False),
+                (2, 3, 1, False),
+                (3, 2, 1, True),
             ],
         )
 
