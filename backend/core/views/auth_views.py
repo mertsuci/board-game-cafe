@@ -1,41 +1,31 @@
 import json
 import os
-import smtplib
-from email.message import EmailMessage
+from django.core.mail import EmailMessage
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from datetime import datetime
-# from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from core.repositories.user_repo import UserRepository
 
 
 def _send_invitation_email(recipient_email, role, invitation_link):
-    smtp_host = os.getenv("SMTP_HOST")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER")
-    smtp_password = os.getenv("SMTP_PASSWORD")
-    sender_email = os.getenv("SMTP_FROM") or smtp_user
+    email_user = os.getenv("EMAIL_USER")
+    email_password = os.getenv("EMAIL_PASSWORD")
+    if not email_user or not email_password:
+        return False, "Email is not configured; invitation link was generated for manual sharing."
 
-    if not smtp_host or not sender_email:
-        return False, "SMTP is not configured; invitation link was generated for manual sharing."
-
-    message = EmailMessage()
-    message["Subject"] = "Board Game Cafe Staff Invitation"
-    message["From"] = sender_email
-    message["To"] = recipient_email
-    message.set_content(
-        f"You were invited to join the Board Game Cafe system as a {role}.\n\n"
-        f"Open this link to create your account or accept the invitation:\n{invitation_link}\n\n"
-        "This invitation expires in 7 days."
+    message = EmailMessage(
+        subject="Board Game Cafe Staff Invitation",
+        body=(
+            f"You were invited to join the Board Game Cafe system as a {role}.\n\n"
+            f"Open this link to create your account or accept the invitation:\n{invitation_link}\n\n"
+            "This invitation expires in 7 days."
+        ),
+        to=[recipient_email],
     )
 
     try:
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-            if os.getenv("SMTP_USE_TLS", "true").lower() in ["1", "true", "yes"]:
-                server.starttls()
-            if smtp_user and smtp_password:
-                server.login(smtp_user, smtp_password)
-            server.send_message(message)
+        message.send(fail_silently=False)
         return True, "Invitation email sent successfully."
     except Exception as error:
         return False, f"Invitation email could not be sent automatically: {error}"
@@ -59,12 +49,12 @@ def register_user(request):
             if UserRepository.get_user_by_email(email):
                 return JsonResponse({"error": "Email already registered"}, status=400)
 
-            # 3. Hash the password (remove for now to simplify testing)
-            # hashed_pw = make_password(password)
+            # 3. Hash password before persistence
+            hashed_pw = make_password(password)
 
             # 4. Save to DB (INSERT) - creates user and automatically creates customer record
             display_name = full_name or username
-            user_id = UserRepository.create_user(display_name, email, password)
+            user_id = UserRepository.create_user(display_name, email, hashed_pw)
 
             if user_id:
                 return JsonResponse({
@@ -96,8 +86,17 @@ def login_user(request):
             # 2. Check user (SELECT by email)
             user = UserRepository.get_user_by_email(email)
 
-            # 3. Check if user exists and password matches
-            if not user or user['password_hash'] != password:
+            if not user:
+                return JsonResponse({"error": "Invalid email or password"}, status=401)
+
+            # 3. Check hashed password; if legacy plain text is found, upgrade it in-place
+            stored_password = user['password_hash']
+            password_matches = check_password(password, stored_password)
+            if not password_matches and stored_password == password:
+                UserRepository.update_password(user['user_id'], password)
+                password_matches = True
+
+            if not password_matches:
                 return JsonResponse({"error": "Invalid email or password"}, status=401)
 
             # 4. Determine user role
@@ -159,8 +158,9 @@ def accept_staff_invitation(request):
                 if not password or not username:
                     return JsonResponse({"error": "Username and password required for new user registration"}, status=400)
 
-                # Create user (this also creates customer record)
-                user_id = UserRepository.create_user(username, invitation['email'], password)
+                # Create user with hashed password (this also creates customer record)
+                hashed_pw = make_password(password)
+                user_id = UserRepository.create_user(username, invitation['email'], hashed_pw)
                 if not user_id:
                     return JsonResponse({"error": "Failed to create user"}, status=500)
             else:

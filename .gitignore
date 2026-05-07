@@ -1,5 +1,5 @@
 # Secrets (keep it out for now?)
-# .env 
+.env 
 
 # Databases
 mysql/

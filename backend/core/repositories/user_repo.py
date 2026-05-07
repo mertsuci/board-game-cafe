@@ -1,6 +1,7 @@
 from core.database.db_manager import execute_read, execute_write
 import secrets
 from datetime import datetime, timedelta
+from django.contrib.auth.hashers import make_password
 
 class UserRepository:
     # 1. DATA RETRIEVAL (SELECT)
@@ -122,8 +123,9 @@ class UserRepository:
     # 3. DATA MODIFICATION (UPDATE)
     @staticmethod
     def update_password(user_id, new_password):
+        hashed_password = make_password(new_password)
         sql = "UPDATE STAFF SET password_hash = %s WHERE user_id = %s"
-        return execute_write(sql, [new_password, user_id])
+        return execute_write(sql, [hashed_password, user_id])
 
     @staticmethod
     def mark_invitation_accepted(token):
