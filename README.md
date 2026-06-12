@@ -2,11 +2,12 @@
 
 Board game cafe management app built with Django, React/Vite, and MySQL.
 
-Ahmet Büyükberber
-Berkay Ataman
-Ece Şeşen
-Mehmet Mert Suci
-Yunus Dildar Çelik
+#### Team Members
+- Ahmet Büyükberber  
+- Berkay Ataman
+- Ece Şeşen
+- Mehmet Mert Suci
+- Yunus Dildar Çelik
 
 ## What it uses
 - Frontend: React + Vite
