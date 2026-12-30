@@ -1,51 +1,55 @@
-# cs353_board_game_cafe
+# Board Game Cafe
 
-Board game cafe management app built with Django, React/Vite, and MySQL.
+**A management system for a board game cafe with several branches**: table reservations, the game library, the cafe menu, tournaments, loyalty, billing and staff tools.
 
-#### Team Members
-- Ahmet Büyükberber  
-- Berkay Ataman
-- Ece Şeşen
-- Mehmet Mert Suci
-- Yunus Dildar Çelik
+> Course team project for **CS 353 – Database Systems** at Bilkent University (Spring 2026).
 
-## What it uses
-- Frontend: React + Vite
-- Backend: Django
-- Database: MySQL
-- Local ports: Frontend `5173`, Backend `8000`, MySQL `3306`
+| Operations dashboard | Game library |
+|---|---|
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Game library](docs/screenshots/game-library.png) |
 
-## Setup
-1. Make sure Docker and Docker Compose are installed.
-2. Create a `.env` file in the project root.
-3. Fill in the variables below.
-4. Run `docker compose up --build` from the project root.
+## What it does
 
-## `.env` variables
-Use these values in the root `.env` file:
+- **Customers:** reserve tables, browse and rate games, order from the menu, join tournaments, collect loyalty rewards.
+- **Admins:** reservations, check-in / check-out, game copies, tournaments, customers, employees, billing and incidents, with PDF reports.
+- **Employees:** their own dashboard and notifications.
 
-```env
-MYSQL_DATABASE=myapp_db
-MYSQL_USER=user
-MYSQL_PASSWORD=password
-MYSQL_ROOT_PASSWORD=rootpassword
-DB_HOST=db
-DB_PORT=3306
-DJANGO_SECRET_KEY=your-secret-key-here-change-in-production
-DJANGO_DEBUG=True
-EMAIL_USER=
-EMAIL_PASSWORD=
-EMAIL_FROM=
-PORT=3001
+The data layer is written in SQL: the schema is in [`backend/core/database/tables.sql`](backend/core/database/tables.sql) and the queries are in [`backend/core/repositories/`](backend/core/repositories/).
+
+## Stack
+
+React 19 · Vite · Tailwind CSS · Django 4.2 · MySQL 8 · Docker Compose
+
+## Run it
+
+You need Docker.
+
+```bash
+cp .env.example .env
+docker compose up --build
 ```
 
-Notes:
-- `MYSQL_*`, `DB_HOST`, and `DB_PORT` are used by Docker Compose and Django.
-- `EMAIL_USER`, `EMAIL_PASSWORD`, and `EMAIL_FROM` are used for SMTP email support.
-- `PORT` is included for app/server configuration.
+Frontend: <http://localhost:5173> · API: <http://localhost:8000>
 
-## Run
-- Frontend: http://localhost:5173
-- Backend: http://localhost:8000
+The database is created and filled with sample data on first start. Demo accounts:
 
-If you want to run services manually instead of Docker, start MySQL first, then run Django from `backend/` and Vite from `frontend/`.
+| Role | E-mail | Password |
+|---|---|---|
+| Admin | `admin@boardgamecafe.com` | `hashed_password_123` |
+| Customer | `john@example.com` | `hashed_password_456` |
+
+## My part (Mehmet Mert Suci)
+
+From the commit history:
+
+- First version of the database schema, SQL queries and Django backend
+- Table reservations, check-in / check-out, menu and game features across backend and React pages
+- Bug fixes before delivery
+
+## Team
+
+Ahmet Büyükberber · Berkay Ataman · Ece Şeşen · Mehmet Mert Suci · Yunus Dildar Çelik
+
+## Known limitations
+
+This is a course prototype for local use: it runs development servers, allows all CORS origins and the API has no token-based authentication. The sample accounts are for demos only.
